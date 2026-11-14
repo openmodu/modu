@@ -3,7 +3,7 @@
 // blocks, and optional simulated streaming.
 package modutui
 
-const DefaultStatusHint = "Ctrl+V/拖入图片 · 拖拽选择→复制 · Enter 发送 · 滚轮滚动 · ctrl+End 到底 · Ctrl+C 退出"
+const DefaultStatusHint = "Ctrl+V/drop image · Drag to copy · Enter send · Wheel scroll · Ctrl+End bottom · Ctrl+C quit"
 
 type Role int
 

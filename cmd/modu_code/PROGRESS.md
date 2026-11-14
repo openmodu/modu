@@ -5,6 +5,25 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- 2026-11-14: changed built-in runtime status, queue notices, and keyboard hints
+  to English and replaced the rotating circle with a single pulsing dot
+  (`·`, `•`, `●`, `•`, 180 ms per frame). User/model text retains its language.
+  The English/dot regression failed before the change. TUI/model and runtime
+  suites, focused race checks, vet, and a temporary `go run` smoke using real
+  timer ticks pass; `go run ./cmd/modu_code --help` passes. Queue collapse tests
+  now check message-row markers rather than letters also present in English
+  labels. The package README documents the animation and language boundary.
+  Validation issues encountered:
+  - `/usr/bin/go` reported a compiler-version mismatch with the inherited
+    Go 1.27.3 `GOROOT`; checks used `"$GOROOT/bin/go"` without system changes.
+  - Full CLI tests intermittently fail `TempDir RemoveAll: directory not empty`
+    in `TestMainStartsTUIWhenProviderMissing`,
+    `TestMainResumeWithoutIDStartsLatestSessionOfCwdAndRestoresAutoApprove`, and
+    `TestMainResumeStartsRequestedSession`. Unmodified HEAD reproduced cleanup
+    failures using a temporary Go source overlay (the latter is also recorded
+    in the coding-agent 2026-08-04 progress entry). CLI tests pass with those
+    three cases skipped; this task leaves that existing lifecycle issue open.
+
 - 2026-09-18: reproduced English opening/transition prose for a Chinese
   three-file read request with both installed `modu_code -p --json` and
   `go run ./cmd/modu_code -p --json` (deepseek-v4-flash-ga-260731).

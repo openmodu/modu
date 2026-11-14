@@ -462,7 +462,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.queued = nil
 				m.status = "interrupting"
 				if dropped > 0 {
-					m.status = fmt.Sprintf("interrupting · 丢弃 %d 条排队消息", dropped)
+					m.status = fmt.Sprintf("interrupting · dropped %d queued messages", dropped)
 				}
 				return m, m.emitIntent(InterruptIntent{})
 			}
@@ -1876,15 +1876,15 @@ func (m *Model) render() string {
 // mid-run now — queue — so the hint names that and the way out (Esc). Once
 // something is actually queued the pending region takes over explaining
 // itself, including how to take a message back.
-const runningInputHint = "Enter 排队 · Esc 中断"
+const runningInputHint = "Enter queue · Esc interrupt"
 
 // StatusInterjected and StatusQueued are the transient statuses a host sets
 // after a message is accepted mid-run. They say when the message takes
 // effect rather than which queue it entered, and are exported so the host
 // and this package cannot drift apart on the wording.
 const (
-	StatusInterjected = "↩ 已插话，下一步生效"
-	StatusQueued      = "⏳ 已排队，本轮结束后处理"
+	StatusInterjected = "↩ Interjected, applies at the next step"
+	StatusQueued      = "⏳ Queued, runs after this turn"
 )
 
 // TransientStatusTTL is how long those statuses stay before the status line
@@ -3062,15 +3062,8 @@ func (m Model) tick() tea.Cmd {
 	return tea.Tick(40*time.Millisecond, func(time.Time) tea.Msg { return streamTickMsg{} })
 }
 
-// spinnerFrames animates the idle state's "○"/"●" glyph. Deliberately drawn
-// from the same circle block (U+25CB-U+25D3) as those static glyphs rather
-// than the braille "dots" most CLI spinners use: braille cells are a
-// different Unicode block with different font metrics, so most terminal
-// fonts draw them smaller and off-baseline, making the status line jump
-// sideways/vertically every time it switches between idle and running. These
-// frames match "○"/"●" in width and baseline in every font that draws those
-// consistently, since it's the same glyph family.
-var spinnerFrames = []string{"◐", "◓", "◑", "◒"}
+// spinnerFrames pulses a single dot without rotating or changing its cell width.
+var spinnerFrames = []string{"·", "•", "●", "•"}
 
 // spinnerGlyph returns the current animation frame for the status line.
 func (m *Model) spinnerGlyph() string {
@@ -3078,7 +3071,7 @@ func (m *Model) spinnerGlyph() string {
 }
 
 func (m Model) spinnerTick() tea.Cmd {
-	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return spinnerTickMsg{} })
+	return tea.Tick(180*time.Millisecond, func(time.Time) tea.Msg { return spinnerTickMsg{} })
 }
 
 // ensureSpinnerRunning arms the spinner tick loop if the model is busy or

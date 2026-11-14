@@ -16,7 +16,7 @@ func TestQueuedBlockIsEmptyWithNothingPending(t *testing.T) {
 func TestQueuedBlockListsMessagesWithACount(t *testing.T) {
 	lines := QueuedBlock{Messages: []string{"跑测试", "然后提交"}}.RenderWidth(80)
 	rendered := ansi.Strip(strings.Join(lines, "\n"))
-	if !strings.Contains(rendered, "已排队 2 条") {
+	if !strings.Contains(rendered, "Queued 2") {
 		t.Fatalf("header should count pending messages:\n%s", rendered)
 	}
 	for _, message := range []string{"跑测试", "然后提交"} {
@@ -32,10 +32,10 @@ func TestQueuedBlockListsMessagesWithACount(t *testing.T) {
 func TestQueuedBlockCollapsesBeyondMaxRows(t *testing.T) {
 	lines := QueuedBlock{Messages: []string{"a", "b", "c", "d"}, MaxRows: 2}.RenderWidth(40)
 	rendered := ansi.Strip(strings.Join(lines, "\n"))
-	if !strings.Contains(rendered, "还有 2 条") {
+	if !strings.Contains(rendered, "2 more") {
 		t.Fatalf("the overflow line should say how many are hidden:\n%s", rendered)
 	}
-	if strings.Contains(rendered, "c") || strings.Contains(rendered, "d") {
+	if strings.Contains(rendered, "› c") || strings.Contains(rendered, "› d") {
 		t.Fatalf("messages past MaxRows should be collapsed:\n%s", rendered)
 	}
 	// Header + MaxRows entries + the overflow line.

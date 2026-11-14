@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/lipgloss"
@@ -683,6 +684,49 @@ func TestSpinnerAnimatesWhileBusyAndStopsWhenIdle(t *testing.T) {
 	}
 	if m.spinnerRunning {
 		t.Fatal("spinnerRunning should clear once the loop stops")
+	}
+}
+
+func TestRunStatusUsesEnglishAndPulsingDots(t *testing.T) {
+	labels := []string{DefaultStatusHint, runningInputHint, StatusInterjected, StatusQueued}
+	labels = append(labels, QueuedBlock{Messages: []string{"task"}}.RenderWidth(120)...)
+	for _, label := range labels {
+		for _, r := range label {
+			if unicode.Is(unicode.Han, r) {
+				t.Fatalf("built-in status contains Chinese: %q", label)
+			}
+		}
+	}
+	for _, streaming := range []bool{false, true} {
+		m := NewModel(Options{Width: 100, Height: 8})
+		m.busy, m.streaming = !streaming, streaming
+		seen := make(map[string]bool)
+		for range len(spinnerFrames) {
+			glyph := m.spinnerGlyph()
+			if glyph != "·" && glyph != "•" && glyph != "●" {
+				t.Fatalf("expected a round dot, got %q", glyph)
+			}
+			if ansi.StringWidth(glyph) != 1 {
+				t.Fatalf("dot must occupy one terminal cell: %q", glyph)
+			}
+			seen[glyph] = true
+			rendered := ansi.Strip(m.render())
+			state := "running"
+			if streaming {
+				state = "streaming"
+			}
+			if !strings.Contains(rendered, glyph+" "+state) {
+				t.Fatalf("active frame missing from status: %q", rendered)
+			}
+			tm, cmd := m.Update(spinnerTickMsg{})
+			if cmd == nil {
+				t.Fatal("active dot animation stopped")
+			}
+			m = tm.(Model)
+		}
+		if len(seen) < 2 {
+			t.Fatal("dot does not pulse")
+		}
 	}
 }
 
@@ -1706,7 +1750,7 @@ func TestQueuedMessagesRenderAbovTheInput(t *testing.T) {
 
 	pending := tm.(Model)
 	rendered := ansi.Strip(pending.render())
-	if !strings.Contains(rendered, "已排队 1 条") {
+	if !strings.Contains(rendered, "Queued 1") {
 		t.Fatalf("the pending region should count what is waiting:\n%s", rendered)
 	}
 	if !strings.Contains(rendered, "跑一下测试") {
@@ -3400,7 +3444,7 @@ func TestRunningHintMatchesWhatTheKeysActuallyDo(t *testing.T) {
 	if len(submitted) != 0 || len(tm.(Model).queued) != 1 {
 		t.Fatalf("Enter mid-run must queue; submitted=%#v queued=%#v", submitted, tm.(Model).queued)
 	}
-	if !strings.Contains(runningInputHint, "Enter 排队") {
+	if !strings.Contains(runningInputHint, "Enter queue") {
 		t.Fatalf("hint %q should say Enter queues", runningInputHint)
 	}
 	if !strings.Contains(runningInputHint, "Esc") {
@@ -3427,7 +3471,7 @@ func TestTransientStatusReplacesHintThenRestoresIt(t *testing.T) {
 	var tm tea.Model = NewModel(Options{Width: 100, Height: 12})
 	tm, _ = tm.Update(UpdateMsg{Update: SetBusyUpdate{Busy: true}})
 	busy := tm.(Model)
-	if !strings.Contains(ansi.Strip(busy.render()), "Enter 排队") {
+	if !strings.Contains(ansi.Strip(busy.render()), "Enter queue") {
 		t.Fatal("a running task should advertise the keys")
 	}
 
@@ -3436,10 +3480,10 @@ func TestTransientStatusReplacesHintThenRestoresIt(t *testing.T) {
 	tm, _ = tm.Update(UpdateMsg{Update: SetStatusUpdate{Status: StatusInterjected, TTL: time.Millisecond}})
 	shown := tm.(Model)
 	rendered := ansi.Strip(shown.render())
-	if !strings.Contains(rendered, "已插话") {
+	if !strings.Contains(rendered, "Interjected") {
 		t.Fatalf("the interjected status should be visible:\n%s", rendered)
 	}
-	if strings.Contains(rendered, "Enter 排队") {
+	if strings.Contains(rendered, "Enter queue") {
 		t.Fatalf("the hint should step aside while the status shows:\n%s", rendered)
 	}
 
@@ -3448,7 +3492,7 @@ func TestTransientStatusReplacesHintThenRestoresIt(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	tm, _ = tm.Update(statusExpireMsg{status: StatusInterjected})
 	restored := tm.(Model)
-	if !strings.Contains(ansi.Strip(restored.render()), "Enter 排队") {
+	if !strings.Contains(ansi.Strip(restored.render()), "Enter queue") {
 		t.Fatal("the hint should come back once the transient status expires")
 	}
 }

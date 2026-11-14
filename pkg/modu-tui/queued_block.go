@@ -26,11 +26,11 @@ func (b QueuedBlock) RenderWidth(width int) []string {
 	if maxRows <= 0 {
 		maxRows = queuedBlockMaxRows
 	}
-	header := fmt.Sprintf("⏳ 已排队 %d 条 · 本轮结束后依次发送 · Backspace 取回", len(b.Messages))
+	header := fmt.Sprintf("⏳ Queued %d · runs after this turn · Backspace to recall", len(b.Messages))
 	lines := []string{dimStyle.Render(fitLine(header, width))}
 	for i, message := range b.Messages {
 		if i >= maxRows {
-			lines = append(lines, dimStyle.Render(fitLine(fmt.Sprintf("  … 还有 %d 条", len(b.Messages)-i), width)))
+			lines = append(lines, dimStyle.Render(fitLine(fmt.Sprintf("  … %d more", len(b.Messages)-i), width)))
 			break
 		}
 		lines = append(lines, dimStyle.Render(fitLine("  › "+queuedPreview(message), width)))
