@@ -231,12 +231,14 @@ LMStudio、Ollama、`Custom OpenAI Responses` 或
 - `sessions/<project>/` — 按项目路径分目录的会话历史
 - `agents/` — 子代理定义
 - `skills/` `prompts/` `packages/` — 资源系统
-- `memory/` — 持久 memory
+- `memory/` — 跨项目共享的全局 memory
 - `worktrees/` — managed worktree
 - `cron/` — cron 配置（`config.yaml`、`tasks.yaml`）与日志（`daemon.log`、`logs/`）
 - `channels/telegram/`、`channels/feishu/` — 渠道凭据与调试日志
 
 项目级配置放在仓库内的 `.coding_agent/settings.json`，按名称覆盖全局配置。
+
+项目记忆单独放在 `<项目目录>/.modu/memory/`，首次写入项目记忆时才创建；启动、只读访问或仅使用全局记忆不会创建项目 `.modu/`。旧 `.modu_code/memory/` 会在启动或跨目录恢复会话时迁移，空旧目录会清理。新旧 memory 目录同时存在时会报错并保留双方内容，需手动合并；仅包含隐藏整理状态的旧目录保留原样。
 
 ---
 

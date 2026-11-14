@@ -60,6 +60,6 @@ func (s *engine) RuntimePaths() HarnessRuntimePaths {
 		WorktreesDir:         filepath.Join(s.agentDir, "worktrees"),
 		ToolResultsDir:       toolResultsDir,
 		GlobalMemoryDir:      filepath.Join(s.agentDir, "memory"),
-		ProjectMemoryDir:     filepath.Join(s.cwd, ".modu_code", "memory"),
+		ProjectMemoryDir:     filepath.Join(s.cwd, ".modu", "memory"),
 	}
 }

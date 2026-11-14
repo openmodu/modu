@@ -11,6 +11,7 @@ import (
 
 	"github.com/openmodu/modu/pkg/coding_agent/foundation/runtimepaths"
 	"github.com/openmodu/modu/pkg/coding_agent/services/compaction"
+	"github.com/openmodu/modu/pkg/coding_agent/services/memory"
 	"github.com/openmodu/modu/pkg/coding_agent/services/session"
 	toolcommon "github.com/openmodu/modu/pkg/coding_agent/tools/common"
 	"github.com/openmodu/modu/pkg/types"
@@ -399,6 +400,9 @@ func (s *CodingSession) resumeSession(sessionFile, sessionCwd string) error {
 		}
 	}
 	if selectedCwd != currentCwd {
+		if err := memory.MigrateLegacy(selectedCwd); err != nil {
+			return err
+		}
 		s.rebindProjectResources(selectedCwd)
 		s.SwitchCwd(selectedCwd)
 	}

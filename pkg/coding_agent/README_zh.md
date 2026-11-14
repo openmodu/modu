@@ -77,7 +77,8 @@ err := session.PromptWithImages(context.Background(), "解释这张截图", []ty
 - `GetRewindPoints` / `Rewind` 恢复本进程内由内置 `write` / `edit` 轮次生成的检查点；Bash、MCP、网络和外部修改不在回退边界内。
 - Prompt template 参数支持 shell 引号、位置参数、默认值和切片；旧 `{{input}}` / `{{args}}` 继续可用。
 - `/skill-creator` 原样内置 Anthropic 官方 Skill，完整资源目录在运行时落到 `<agent-dir>/builtin-skills/<revision>/skill-creator`。项目、用户和资源包中的同名 Skill 可以覆盖内置版本；其中面向 Claude Code 的评测步骤仍依赖 `claude` CLI 及原有 Python 依赖。
-- Memory 达到配置阈值后会后台更新 bounded summary，原始记忆不变；`OrganizeMemory` 和 `/memory` 提供手动入口与状态。
+- 全局 Memory 位于 `<agent-dir>/memory/`（默认 `~/.modu/memory/`），项目 Memory 位于 `<cwd>/.modu/memory/`，仅在写入项目记忆时创建。启动或跨目录恢复会话时会迁移旧 `.modu_code/memory/`；新旧 memory 目录同时存在时会报错并保留双方内容，需手动合并。空旧目录会清理，仅有隐藏整理状态的旧目录保留原样。
+- Memory 达到配置阈值后会后台更新 bounded summary，原始记忆不变；`OrganizeMemory` 和 `/memory` 提供手动入口与状态。项目 memory 目录不存在时，整理状态保存在全局 memory 中，不创建项目目录。
 - Session IPC 通过一个 app-server 连接同机、同用户的在线与持久化会话；不提供持久化离线队列、广播、远程传输或抢占当前任务。
 
 ## 文档

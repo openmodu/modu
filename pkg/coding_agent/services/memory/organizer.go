@@ -51,8 +51,8 @@ type OrganizeOptions struct {
 	Force          bool
 }
 
-// OrganizationState is persisted in project memory so interrupted and
-// cross-session runs remain observable.
+// OrganizationState is persisted in project memory, or global memory when
+// project storage is absent, so interrupted and cross-session runs remain observable.
 type OrganizationState struct {
 	Status              string    `json:"status"`
 	LastAttempt         time.Time `json:"lastAttempt,omitempty"`
@@ -430,6 +430,9 @@ func (ms *Store) writeOrganizationOutput(source organizationSource, output organ
 }
 
 func (ms *Store) organizationStatePath() string {
+	if _, err := os.Stat(ms.projectDir); os.IsNotExist(err) {
+		return filepath.Join(ms.globalDir, ".organize-state.json")
+	}
 	return filepath.Join(ms.projectDir, ".organize-state.json")
 }
 

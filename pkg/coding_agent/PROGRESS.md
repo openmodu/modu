@@ -16,6 +16,19 @@ High-priority gaps identified before this round:
 
 ## Completed In This Round
 
+- 2026-11-14: moved project memory to `<cwd>/.modu/memory/`, creating it only
+  on project writes. Missing roots list/search as empty; global-only organization
+  keeps its state in global memory. Session startup and cross-directory resume
+  migrate legacy memory, preserving source files, summaries, daily notes, and
+  permissions; conflicting destinations fail without overwriting. Empty legacy
+  storage is removed, while hidden-state-only storage is left untouched. Unit
+  regressions failed before the fix; memory/tool/session/slash suites, focused
+  race checks, vet, and a temporary `go run` session/tool migration smoke pass.
+  The current checkout's empty legacy directory was removed without creating
+  `.modu/`. Package READMEs, guide, and reference document the behavior. Existing
+  CLI startup cleanup races and the local Go tool mismatch are recorded in
+  `cmd/modu_code/PROGRESS.md`.
+
 - 2026-08-21: split the optional `web_search` / `web_fetch` provider from the
   core coding tools package. Embedded SDK hosts now link only file and shell
   tooling by default, while `modu_code` explicitly composes the research

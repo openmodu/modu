@@ -14,7 +14,7 @@ import (
 // Store manages persistent memory for the coding agent at two scopes:
 //
 //   - Global (~/.modu/memory/): shared across all projects.
-//   - Project (<cwd>/memory/):          specific to the current project.
+//   - Project (<cwd>/.modu/memory/): specific to the current project.
 //
 // Both scopes store a MEMORY.md for long-term facts and
 // daily notes under YYYYMM/YYYYMMDD.md.
@@ -35,7 +35,7 @@ import (
 // alone is the easy half.
 type Store struct {
 	globalDir  string // e.g. ~/.modu/memory
-	projectDir string // e.g. <cwd>/memory
+	projectDir string // e.g. <cwd>/.modu/memory
 
 	organizeMu sync.Mutex
 	organizing bool
@@ -85,12 +85,11 @@ type SearchMatch struct {
 
 // New creates a Store backed by two directories.
 // agentDir is the global config dir (e.g. ~/.modu/);
-// cwd is the current project directory.
+// cwd is the current project directory. Project storage is created on first write.
 func New(agentDir, cwd string) *Store {
 	globalDir := filepath.Join(agentDir, "memory")
-	projectDir := filepath.Join(cwd, ".modu_code", "memory")
+	projectDir := filepath.Join(cwd, ".modu", "memory")
 	os.MkdirAll(globalDir, 0o755)
-	os.MkdirAll(projectDir, 0o755)
 	return &Store{
 		globalDir:  globalDir,
 		projectDir: projectDir,
@@ -104,7 +103,7 @@ func (ms *Store) ReadLongTerm() string {
 	return ms.ReadProjectLongTerm()
 }
 
-// ReadProjectLongTerm reads <cwd>/memory/MEMORY.md.
+// ReadProjectLongTerm reads <cwd>/.modu/memory/MEMORY.md.
 func (ms *Store) ReadProjectLongTerm() string {
 	data, err := os.ReadFile(filepath.Join(ms.projectDir, "MEMORY.md"))
 	if err != nil {
@@ -137,8 +136,11 @@ func (ms *Store) WriteLongTerm(content string) error {
 	return ms.WriteProjectLongTerm(content)
 }
 
-// WriteProjectLongTerm overwrites <cwd>/memory/MEMORY.md.
+// WriteProjectLongTerm overwrites <cwd>/.modu/memory/MEMORY.md.
 func (ms *Store) WriteProjectLongTerm(content string) error {
+	if err := os.MkdirAll(ms.projectDir, 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(ms.projectDir, "MEMORY.md"), []byte(content), 0o600)
 }
 
@@ -148,6 +150,9 @@ func (ms *Store) WriteGlobalLongTerm(content string) error {
 }
 
 func (ms *Store) WriteProjectSummary(content string) error {
+	if err := os.MkdirAll(ms.projectDir, 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(ms.projectDir, "memory_summary.md"), []byte(content), 0o600)
 }
 
@@ -314,6 +319,9 @@ func (ms *Store) List(scope, relPath string, maxResults int) ([]Entry, bool, err
 		return nil, false, err
 	}
 	entries, err := os.ReadDir(target)
+	if os.IsNotExist(err) && target == root {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -419,6 +427,9 @@ func (ms *Store) Search(scope, query, relPath string, contextLines, maxResults i
 		return nil
 	})
 	truncated := false
+	if os.IsNotExist(err) && target == root {
+		return nil, false, nil
+	}
 	if err == errMemorySearchTruncated {
 		err = nil
 		truncated = true

@@ -233,7 +233,10 @@ func NewCodingSession(opts CodingSessionOptions) (*CodingSession, error) {
 		}
 	}()
 
-	// Initialize memory store (global ~/.modu/memory + project <cwd>/memory)
+	// Initialize memory store (global ~/.modu/memory + project <cwd>/.modu/memory).
+	if err := memory.MigrateLegacy(opts.Cwd); err != nil {
+		return nil, err
+	}
 	memoryStore := memory.New(agentDir, opts.Cwd)
 	contextRemaining := &contextRemainingProxy{}
 	trajectorySource := &trajectoryProxy{}

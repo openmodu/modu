@@ -168,7 +168,7 @@ func TestHandleContextShowsMemorySummaryMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	memoryDir := filepath.Join(cwd, ".modu_code", "memory")
+	memoryDir := filepath.Join(cwd, ".modu", "memory")
 	if err := os.MkdirAll(memoryDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

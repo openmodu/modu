@@ -3,12 +3,46 @@ package memory
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/openmodu/modu/pkg/types"
 )
+
+func TestOrganizeGlobalOnlyDoesNotCreateProjectMemory(t *testing.T) {
+	agentDir, cwd := t.TempDir(), t.TempDir()
+	store := New(agentDir, cwd)
+	if err := store.WriteGlobalLongTerm("Prefer concise answers."); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	opts := OrganizeOptions{
+		Model: &types.Model{ID: "test", ProviderID: "test"},
+		StreamFn: organizationTestStream(t, func(*types.LLMContext) string {
+			calls++
+			return `{"global_summary":"Concise answers.","project_summary":""}`
+		}),
+		ThresholdBytes: 1,
+	}
+	result, err := store.Organize(context.Background(), opts)
+	if err != nil || !result.Organized {
+		t.Fatalf("global organization = %+v, %v", result, err)
+	}
+	if got := store.ReadGlobalSummary(); got != "Concise answers." {
+		t.Fatalf("global summary = %q", got)
+	}
+	for _, name := range []string{".modu", ".modu_code"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); !os.IsNotExist(err) {
+			t.Fatalf("global organization created %s: %v", name, err)
+		}
+	}
+	result, err = New(agentDir, cwd).Organize(context.Background(), opts)
+	if err != nil || result.Reason != "unchanged" || calls != 1 {
+		t.Fatalf("persisted global state = %+v, %v, calls=%d", result, err, calls)
+	}
+}
 
 func TestOrganizeWritesSummariesAndPreservesSources(t *testing.T) {
 	store := New(t.TempDir(), t.TempDir())

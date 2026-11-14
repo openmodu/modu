@@ -255,11 +255,13 @@ system prompt 按变化频率组织：默认/自定义基础提示、项目上�
 
 当前版本只保证请求内容与顺序稳定，尚未向 OpenAI、Anthropic 等 Provider 请求写入显式 cache breakpoint，也未实现 MCP tool 的延迟加载。MCP schema 本身变化时，仍会使 tools 前缀从变化点起失效。
 
+全局 Memory 位于 `<agent-dir>/memory/`（默认 `~/.modu/memory/`），项目 Memory 位于 `<cwd>/.modu/memory/`。项目目录仅在写入长期记忆、每日记录或摘要时创建；初始化和只读操作不创建目录。不存在的 memory root 在 `list`、`search` 时视为空，读取具体缺失文件仍返回不存在错误。启动或跨目录恢复会话时会迁移旧 `.modu_code/memory/`，保留记忆、日记、摘要和整理状态；新旧 memory 目录同时存在时会报错并保留双方内容，需手动合并。空旧目录会清理，仅含隐藏整理状态的旧目录保留原样，不为此创建项目 `.modu/`。
+
 Memory feature 开启时默认仍兼容旧的 global/project/recent notes 注入；当 global 或 project memory 目录存在 `memory_summary.md` 时，主 session 和 subagent/workflow 的 `memory_scope` 注入都会优先使用 bounded summary，并提示模型通过 `memo` 的 `list`、`read`、`search` 操作按需读取详细记忆。`memo` 可用 `write_summary` 覆盖当前 scope 的 `memory_summary.md`；`list`、`read`、`search` 的 tool result details 会包含结构化 path/entry/match/truncation metadata，便于后续 citation 和日志消费。读路径只接受 memory root 内的相对路径，拒绝 `..` 和隐藏路径组件。关闭 `features.memoryTool` 会同时移除 `memo` 工具、主 prompt memory 注入，以及 subagent/workflow `memory_scope` 注入。
 
 Memory 默认启用非破坏式自动整理。一次成功的 Agent 回合结束后，如果 global `MEMORY.md`、project `MEMORY.md` 与最近 7 天 project daily notes 合计达到 12 KiB，会在后台调用当前模型分别生成 global/project `memory_summary.md`。每个输入 scope 最多发送 64 KiB，每份摘要最多保存 8 KiB。整理只覆盖生成的摘要，不删除、合并或改写 `MEMORY.md` 和 daily notes；模型失败或返回无效 JSON 时保留旧摘要。
 
-自动整理用 source fingerprint 避免内容未变化时重复调用，默认两次尝试至少间隔 24 小时。进度写入 project `.modu_code/memory/.organize-state.json`，跨进程锁写入 global `~/.modu/memory/.organize.lock`，避免不同项目同时覆盖 global summary；`RuntimeState().Memory` 同步暴露 status、running、source bytes、最近成功时间和错误。`/memory status` 查看状态，`/memory organize` 忽略阈值和间隔强制整理一次。关闭 `features.memoryTool` 也会关闭自动整理。
+自动整理用 source fingerprint 避免内容未变化时重复调用，默认两次尝试至少间隔 24 小时。项目 memory 目录存在时，进度写入 `.modu/memory/.organize-state.json`；不存在时写入 global `~/.modu/memory/.organize-state.json`，避免仅整理全局记忆时创建项目目录。跨进程锁写入 global `~/.modu/memory/.organize.lock`，避免不同项目同时覆盖 global summary；`RuntimeState().Memory` 同步暴露 status、running、source bytes、最近成功时间和错误。`/memory status` 查看状态，`/memory organize` 忽略阈值和间隔强制整理一次。关闭 `features.memoryTool` 也会关闭自动整理。
 
 全局配置写在 `~/.modu/config.toml`：
 

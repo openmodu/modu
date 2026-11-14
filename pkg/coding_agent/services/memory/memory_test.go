@@ -6,7 +6,89 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestProjectMemoryCreatedOnlyOnWrite(t *testing.T) {
+	for _, operation := range []string{"long_term", "summary", "daily"} {
+		t.Run(operation, func(t *testing.T) {
+			cwd := t.TempDir()
+			m := New(t.TempDir(), cwd)
+			projectRoot := filepath.Join(cwd, ".modu")
+			assertAbsent := func() {
+				t.Helper()
+				for _, root := range []string{projectRoot, filepath.Join(cwd, ".modu_code")} {
+					if _, err := os.Stat(root); !os.IsNotExist(err) {
+						t.Fatalf("unexpected project directory %s: %v", root, err)
+					}
+				}
+			}
+			assertAbsent()
+			if got := m.GetMemoryContext(); got != "" {
+				t.Fatalf("empty memory context = %q", got)
+			}
+			if entries, truncated, err := m.List("project", "", 10); err != nil || truncated || len(entries) != 0 {
+				t.Fatalf("empty list = %v, %v, %v", entries, truncated, err)
+			}
+			if matches, truncated, err := m.Search("project", "fact", "", 0, 10); err != nil || truncated || len(matches) != 0 {
+				t.Fatalf("empty search = %v, %v, %v", matches, truncated, err)
+			}
+			if _, _, err := m.Read("project", "MEMORY.md", 1, 10); !os.IsNotExist(err) {
+				t.Fatalf("missing file should report not found: %v", err)
+			}
+			m.OrganizationStatus()
+			m.ShouldOrganize(OrganizeOptions{})
+			if err := m.WriteGlobalLongTerm("global fact"); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.WriteGlobalSummary("global summary"); err != nil {
+				t.Fatal(err)
+			}
+			assertAbsent()
+
+			var err error
+			name := "MEMORY.md"
+			switch operation {
+			case "long_term":
+				err = m.WriteLongTerm("project fact")
+			case "summary":
+				name = "memory_summary.md"
+				err = m.WriteProjectSummary("project fact")
+			case "daily":
+				today := time.Now()
+				name = filepath.Join(today.Format("200601"), today.Format("20060102")+".md")
+				err = m.AppendToday("project fact")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(projectRoot, "memory", name))
+			if err != nil || !strings.Contains(string(data), "project fact") {
+				t.Fatalf("project write = %q, %v", data, err)
+			}
+			if _, err := os.Stat(filepath.Join(cwd, ".modu_code")); !os.IsNotExist(err) {
+				t.Fatalf("legacy directory was created: %v", err)
+			}
+		})
+	}
+}
+
+func TestProjectWriteReportsDirectoryCreationFailure(t *testing.T) {
+	cwd := t.TempDir()
+	m := New(t.TempDir(), cwd)
+	if err := os.WriteFile(filepath.Join(cwd, ".modu"), []byte("blocked"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.WriteLongTerm("fact"); err == nil {
+		t.Fatal("expected project write to fail")
+	}
+	if err := m.WriteProjectSummary("summary"); err == nil {
+		t.Fatal("expected summary write to fail")
+	}
+	if err := m.AppendToday("note"); err == nil {
+		t.Fatal("expected daily write to fail")
+	}
+}
 
 func TestLongTermRoundTrip(t *testing.T) {
 	m := New(t.TempDir(), t.TempDir())
@@ -143,6 +225,9 @@ func TestScopedReadPathListReadSearch(t *testing.T) {
 
 func TestScopedReadPathTruncationRequiresMoreResults(t *testing.T) {
 	m := New(t.TempDir(), t.TempDir())
+	if err := os.MkdirAll(m.projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(m.projectDir, "a.md"), []byte("needle\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

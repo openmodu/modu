@@ -84,7 +84,8 @@ Cross-process communication is opt-in through `CodingSessionOptions.EnableSessio
 - `GetRewindPoints` and `Rewind` restore in-process checkpoints produced by built-in `write` / `edit` turns. Bash, MCP, network, and external changes are outside that boundary.
 - Prompt-template arguments support shell quoting, positional values, defaults, and slices while retaining legacy `{{input}}` / `{{args}}`.
 - `/skill-creator` is bundled from Anthropic's official Skill without Modu-specific rewrites. Its full resource directory is materialized under `<agent-dir>/builtin-skills/<revision>/skill-creator`; project, user, and package skills with the same name override it. Claude Code-specific evaluation steps still require the `claude` CLI and their original Python dependencies.
-- Memory above the configured threshold is summarized in the background without changing source notes; `OrganizeMemory` and `/memory` expose manual execution and status.
+- Global memory lives in `<agent-dir>/memory/` (default `~/.modu/memory/`); project memory lives in `<cwd>/.modu/memory/` and is created only on a project write. Session startup and cross-directory resume migrate legacy `.modu_code/memory/`. If both memory directories exist, migration fails without overwriting either; merge them manually. Empty legacy directories are removed; legacy directories containing only hidden organization state are left untouched.
+- Memory above the configured threshold is summarized in the background without changing source notes; `OrganizeMemory` and `/memory` expose manual execution and status. When project storage is absent, organization state stays in global memory without creating project directories.
 - Session IPC reaches live and persisted sessions owned by the same local user through one app-server. It has no persistent offline queue, broadcast, remote transport, or preemption.
 
 ## Documentation
