@@ -42,6 +42,7 @@ artifact-loading queries.
 - A single jump-to-bottom hint appears in the Agent status row when new content arrives off-screen.
 - Every rendered row is padded to the current width, preventing shorter frames from leaving stale terminal content.
 - Built-in status labels, queue notices, and keyboard hints use English. Busy/streaming status uses a single pulsing dot (`·` → `•` → `●` → `•`) at 180 ms per frame; it stops when idle. User and model text retain their original language.
+- Expanded tool invocations use a static green text circle (`●`), avoiding emoji rendering that can override the terminal foreground color. The marker remains outside copied invocation/output text.
 - Drag selection copies through the local clipboard and OSC52. Right-side terminal render padding is omitted from copied lines while meaningful left indentation and internal spaces are preserved. SSH, tmux, and screen sessions use passthrough OSC52.
 - Selecting a complete bordered table copies Markdown table source rather than terminal border glyphs. Partial table selections still copy the visible cells and borders.
 - `DisableMouse` turns off terminal mouse reporting. `ArrowKeysScroll` lets Up/Down scroll when input and history navigation are both empty.

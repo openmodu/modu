@@ -46,7 +46,7 @@ func TestToolCallBlockRendersClaudeStyleBashCall(t *testing.T) {
 		},
 	}
 	got := strings.Join(renderedTexts(block.Render(ctx)), "\n")
-	if !strings.Contains(got, "⏺ Bash(go test ./pkg/modu-tui)") {
+	if !strings.Contains(got, "● Bash(go test ./pkg/modu-tui)") {
 		t.Fatalf("expanded bash call missing Claude-style header:\n%s", got)
 	}
 	if !strings.Contains(got, "  └ ok github.com/openmodu/modu/pkg/modu-tui") {
@@ -56,7 +56,7 @@ func TestToolCallBlockRendersClaudeStyleBashCall(t *testing.T) {
 	if strings.HasPrefix(first, "▾") || strings.HasPrefix(first, "▸") {
 		t.Fatalf("expanded bash call should not render an arrow prefix: %q", first)
 	}
-	if !strings.HasPrefix(first, "⏺ ") {
+	if !strings.HasPrefix(first, "● ") {
 		t.Fatalf("expanded bash call should start with bullet: %q", first)
 	}
 	if got, want := toolExpandedMarkerStyle.GetForeground(), lipgloss.Color("2"); got != want {
@@ -129,7 +129,7 @@ func TestToolCallBlockRendersClaudeStyleReadCall(t *testing.T) {
 	}
 
 	got := strings.Join(renderedTexts(block.Render(ctx)), "\n")
-	if !strings.Contains(got, "⏺ Read("+path+" · lines 205-218)") {
+	if !strings.Contains(got, "● Read("+path+" · lines 205-218)") {
 		t.Fatalf("expanded read call missing Claude-style header:\n%s", got)
 	}
 	if !strings.Contains(got, "  └ Read 14 lines") {
@@ -150,7 +150,7 @@ func TestToolCallBlockRendersNoCollapseCode(t *testing.T) {
 		},
 	}
 	got := strings.Join(renderedTexts(block.Render(ctx)), "\n")
-	for _, want := range []string{"⏺ Update(main.go)", "  └ Added 1 lines, removed 1 lines", "fmt.Println(\"old\")", "fmt.Println(\"new\")"} {
+	for _, want := range []string{"● Update(main.go)", "  └ Added 1 lines, removed 1 lines", "fmt.Println(\"old\")", "fmt.Println(\"new\")"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("expanded write block missing %q:\n%s", want, got)
 		}
@@ -343,7 +343,7 @@ func TestToolCallBlockRendersDiffWithLineNumbersAndBackground(t *testing.T) {
 	raw := strings.Join(rawLines, "\n")
 	stripped := ansi.Strip(raw)
 
-	for _, want := range []string{"⏺ Update(/tmp/main.go)", "  └ Added 1 lines, removed 1 lines", "    - 12  if oldValue {", "    + 12  if newValue {", "      11  func main() {"} {
+	for _, want := range []string{"● Update(/tmp/main.go)", "  └ Added 1 lines, removed 1 lines", "    - 12  if oldValue {", "    + 12  if newValue {", "      11  func main() {"} {
 		if !strings.Contains(stripped, want) {
 			t.Fatalf("rendered diff missing %q:\n%s", want, stripped)
 		}
@@ -498,7 +498,7 @@ func TestToolCallBlockRendersMultilineOutputWithIndentedContinuation(t *testing.
 
 	got := strings.Join(renderedTexts(block.Render(ctx)), "\n")
 	for _, want := range []string{
-		"⏺ Custom_tool(first arg)",
+		"● Custom_tool(first arg)",
 		"  └ line one",
 		"    line two",
 	} {
@@ -569,7 +569,7 @@ func TestToolCallBlockWrapsLongInputWithVerticalConnector(t *testing.T) {
 	if len(lines) < 3 {
 		t.Fatalf("expected wrapped header and output, got %#v", lines)
 	}
-	if !strings.HasPrefix(lines[0], "⏺ Custom_tool(") {
+	if !strings.HasPrefix(lines[0], "● Custom_tool(") {
 		t.Fatalf("first header line = %q", lines[0])
 	}
 	if !strings.HasPrefix(lines[1], "  │ ") {

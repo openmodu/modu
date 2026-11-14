@@ -81,12 +81,14 @@ func toolBlockSummary(summary string, call ToolCall) string {
 const toolSummaryIndent = "  "
 
 // toolExpandedHeaderLines renders the invocation header of an expanded tool
-// block. Each line carries the display width of its own decoration (the ⏺
+// block. Each line carries the display width of its own decoration (the ●
 // marker, or the "│" continuation prefix) as its gutter so selection and copy
 // skip the decoration and yield just the invocation text.
 func toolExpandedHeaderLines(width int, call ToolCall) []RenderedLine {
 	width = max(1, width)
-	markerText := "⏺ "
+	// Use a text circle: terminals may render the record symbol as a colored
+	// emoji, ignoring the marker's configured foreground color.
+	markerText := "● "
 	markerWidth := max(0, lipgloss.Width(markerText))
 	continuation := toolHeaderContinuationPrefix()
 	continuationWidth := lipgloss.Width(continuation)

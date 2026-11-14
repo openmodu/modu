@@ -5,6 +5,15 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- 2026-11-14: replaced the expanded tool invocation's emoji-prone record symbol
+  with a static green text circle (`●`). The existing ANSI green style was
+  correct, but the old symbol appeared as a colored emoji in the reported
+  terminal. Header regressions failed before the change; TUI and host runtime
+  suites pass, including wrapping, approval rendering, and selection/copy
+  gutters. A temporary `go run` model-render smoke confirms `\x1b[1;32m●`
+  output; vet and diff checks pass. The README documents the text marker;
+  the separate runtime pulse animation is unchanged.
+
 - 2026-11-14: changed built-in runtime status, queue notices, and keyboard hints
   to English and replaced the rotating circle with a single pulsing dot
   (`·`, `•`, `●`, `•`, 180 ms per frame). User/model text retains its language.

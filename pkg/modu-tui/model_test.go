@@ -311,7 +311,7 @@ func TestPOC2ResizeClampsSelection(t *testing.T) {
 	}
 }
 
-// Left-hand decoration (the ⏺ marker, the │ continuation, tree branches, the
+// Left-hand decoration (the ● marker, the │ continuation, tree branches, the
 // summary indent) is gutter, not content: selecting a tool block must copy
 // the invocation and output text without dragging the drawing along.
 func TestPOC2CopyingToolBlockExcludesLeftDecoration(t *testing.T) {
@@ -332,7 +332,7 @@ func TestPOC2CopyingToolBlockExcludesLeftDecoration(t *testing.T) {
 	if got == "" {
 		t.Fatal("expected the expanded tool block to yield selectable text")
 	}
-	for _, decoration := range []string{"⏺", "│"} {
+	for _, decoration := range []string{"●", "│"} {
 		if strings.Contains(got, decoration) {
 			t.Fatalf("copied text should not contain the %q decoration, got:\n%s", decoration, got)
 		}
