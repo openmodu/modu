@@ -38,7 +38,7 @@ artifact-loading queries.
 
 ### Transcript and scrolling
 
-- A scrollable transcript above a fixed input area; mouse wheel and PageUp/PageDown move the viewport.
+- The mouse wheel and enabled scroll arrows move the transcript one row per event. PageUp/PageDown retain page navigation. Dragging at the viewport edge scrolls one row every 80 ms. Multiline selection highlights extend to the right edge without adding spaces to copied text.
 - A single jump-to-bottom hint appears in the Agent status row when new content arrives off-screen.
 - Every rendered row is padded to the current width, preventing shorter frames from leaving stale terminal content.
 - Built-in status labels, queue notices, and keyboard hints use English. Busy/streaming status uses a single pulsing dot (`·` → `•` → `●` → `•`) at 180 ms per frame; it stops when idle. User and model text retain their original language.
@@ -67,7 +67,7 @@ artifact-loading queries.
 - A stable `Entry.ID` supports upsert and removal without rebuilding or parsing
   rendered text.
 - Text, Markdown, tables, fenced code, thinking, Tool Calls, and host-defined blocks render independently.
-- Markdown paragraph source lines reflow to the available terminal width, including break opportunities after Chinese separator, sentence-ending, and closing punctuation; wrapped ordered-list items use a hanging indent aligned after the numeric marker.
+- Markdown paragraph source lines reflow to the available terminal width, including break opportunities after Chinese separator, sentence-ending, and closing punctuation. Ordered and bulleted lists reserve the marker width before wrapping, including nested items. Continuations align with the item text.
 - Unlabelled fenced code defaults to plaintext; explicit languages such as `go`, `json`, and `diff` keep syntax highlighting.
 - Tool entries with the same `ToolCall.ID` merge into one block. Expanded blocks wrap input, output, code, and diffs instead of truncating them.
 - Consecutive tool entries with the same non-empty `BatchID` render as one collapsible parallel group.

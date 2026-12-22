@@ -97,7 +97,7 @@ func renderMarkdownText(renderer MarkdownRenderer, text string, width int) (stri
 	if err != nil {
 		return "", err
 	}
-	out = markdownWithHangingOrderedLists(strings.Trim(out, "\n"), width)
+	out = wrapMarkdownLines(strings.Trim(out, "\n"), width)
 	return strings.ReplaceAll(out, markdownBreakSpace, ""), nil
 }
 
@@ -127,6 +127,10 @@ func markdownWithCJKBreakOpportunities(markdown string) string {
 				continue
 			}
 			next, _ := utf8.DecodeRune(value[offset:])
+			// A space before a closing emphasis delimiter invalidates it.
+			if offset == len(value) && textNode.Parent().Kind() == goldast.KindEmphasis {
+				continue
+			}
 			if !strings.ContainsRune(breakPunctuation, next) {
 				positions = append(positions, textNode.Segment.Start+offset)
 			}

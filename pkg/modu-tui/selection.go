@@ -65,6 +65,10 @@ func (m *Model) highlightLine(li int) string {
 		return ln
 	}
 	plain := ansi.Strip(ln)
+	// Extend through the newline visually, leaving clipboard text untouched.
+	if li < hi.line {
+		plain = fitLine(plain, m.width)
+	}
 	from, to := 0, ansi.StringWidth(plain)
 	if li == lo.line {
 		from = lo.col
@@ -151,7 +155,7 @@ func (m *Model) onDrag(x, y int) tea.Cmd {
 }
 
 func (m Model) autoScrollTick() tea.Cmd {
-	return tea.Tick(30*time.Millisecond, func(time.Time) tea.Msg { return autoScrollTickMsg{} })
+	return tea.Tick(80*time.Millisecond, func(time.Time) tea.Msg { return autoScrollTickMsg{} })
 }
 
 func (m *Model) copySelection() tea.Cmd {

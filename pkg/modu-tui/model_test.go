@@ -73,7 +73,7 @@ func TestPOC2MarkdownOrderedListReflowsAndUsesHangingIndent(t *testing.T) {
 	if itemLine < 0 || itemLine+1 >= len(lines) || !strings.HasPrefix(lines[itemLine+1], "     ") {
 		t.Fatalf("ordered-list continuation should use a hanging indent in the transcript:\n%s", strings.Join(lines, "\n"))
 	}
-	if strings.Contains(strings.Join(lines, "\n"), orderedListMarker) {
+	if strings.Contains(strings.Join(lines, "\n"), listMarker) {
 		t.Fatalf("internal ordered-list marker leaked into the transcript:\n%s", strings.Join(lines, "\n"))
 	}
 }
@@ -3502,5 +3502,44 @@ func TestTransientStatusTTLIsReadableButNotSticky(t *testing.T) {
 	// hidden for the rest of a long turn.
 	if TransientStatusTTL < time.Second || TransientStatusTTL > 10*time.Second {
 		t.Fatalf("TransientStatusTTL = %v, want a few seconds", TransientStatusTTL)
+	}
+}
+
+func TestTranscriptScrollSingleRow(t *testing.T) {
+	m := NewModel(Options{Width: 40, Height: 8, ArrowKeysScroll: true})
+	for range 30 {
+		m.entries = append(m.entries, testTextEntry(RoleAssistant, "history"))
+	}
+	m.rebuild()
+	for _, tc := range []struct {
+		msg   tea.Msg
+		delta int
+	}{
+		{tea.MouseWheelMsg{Button: tea.MouseWheelUp}, -1},
+		{tea.MouseWheelMsg{Button: tea.MouseWheelDown}, 1},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, -1},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, 1},
+	} {
+		before := m.yOffset
+		next, _ := m.Update(tc.msg)
+		m = next.(Model)
+		if got := m.yOffset - before; got != tc.delta {
+			t.Errorf("%v moved %d rows, want %d", tc.msg, got, tc.delta)
+		}
+	}
+}
+
+func TestMultilineHighlightAlignsWithoutCopyingPadding(t *testing.T) {
+	m := NewModel(Options{Width: 40, Height: 12})
+	m.lines = []string{"  中文", "  ", "  route"}
+	m.gutters = []int{2, 2, 2}
+	m.selStart, m.selEnd = cell{0, 2}, cell{2, 5}
+	for i := 0; i < 2; i++ {
+		if got := ansi.StringWidth(m.highlightLine(i)); got != m.width {
+			t.Errorf("row %d highlight ends at %d, want %d", i, got, m.width)
+		}
+	}
+	if got := m.selectedText(); got != "中文\n\nrou" {
+		t.Fatalf("selection = %q", got)
 	}
 }

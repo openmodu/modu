@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	orderedListMarker  = "\u2063"
+	listMarker         = "\u2063"
 	markdownBreakSpace = "\u2009"
 )
 
@@ -19,7 +19,7 @@ const (
 // finalized markdown sits flush against the left edge.
 func markdownRenderer(width int) *glamour.TermRenderer {
 	style := markdownStyleConfig()
-	r, _ := glamour.NewTermRenderer(glamour.WithStyles(style), glamour.WithWordWrap(width))
+	r, _ := glamour.NewTermRenderer(glamour.WithStyles(style), glamour.WithWordWrap(0))
 	return r
 }
 
@@ -34,7 +34,10 @@ func markdownStyleConfig() glamouransi.StyleConfig {
 		Margin:         &noMargin,
 	}
 	style.Code = glamouransi.StyleBlock{}
-	style.Enumeration.BlockPrefix = ". " + orderedListMarker
+	style.H2.Prefix, style.H3.Prefix, style.H4.Prefix = "", "", ""
+	style.H5.Prefix, style.H6.Prefix = "", ""
+	style.Item.BlockPrefix += listMarker
+	style.Enumeration.BlockPrefix = ". " + listMarker
 	return style
 }
 
@@ -85,63 +88,32 @@ func markdownWithPlaintextFences(markdown string) string {
 	return out.String()
 }
 
-// markdownWithHangingOrderedLists aligns wrapped list content after its numeric
-// marker. Glamour wraps ordered-list continuations at the list's left edge.
-func markdownWithHangingOrderedLists(rendered string, width int) string {
-	lines := strings.Split(rendered, "\n")
-	out := make([]string, 0, len(lines))
-	indent := 0
-	for _, line := range lines {
-		if clean, prefixWidth, ok := orderedListPrefix(line); ok {
-			indent = prefixWidth
-			out = append(out, trimRightANSIWhitespace(clean))
+// Wrap after rendering so list indentation is included in the available
+// width before splitting words, including in nested lists.
+func wrapMarkdownLines(rendered string, width int) string {
+	var out []string
+	afterList := false
+	for _, line := range strings.Split(rendered, "\n") {
+		marker := strings.Index(line, listMarker)
+		if marker < 0 {
+			// Nested lists can emit one blank row per closing level.
+			if afterList && strings.TrimSpace(ansi.Strip(line)) == "" {
+				if out[len(out)-1] != "" {
+					out = append(out, "")
+				}
+				continue
+			}
+			afterList = false
+			out = append(out, ansi.Wrap(line, width, ""))
 			continue
 		}
-		if strings.TrimSpace(ansi.Strip(line)) == "" {
-			indent = 0
-			out = append(out, line)
-			continue
-		}
-		if indent == 0 {
-			out = append(out, line)
-			continue
-		}
-
-		wrapped := ansi.Wrap(trimANSIWhitespace(line), max(1, width-indent), "")
-		chunks := strings.Split(strings.TrimSuffix(wrapped, "\n"), "\n")
-		for _, chunk := range chunks {
-			out = append(out, strings.Repeat(" ", indent)+chunk)
-		}
+		afterList = true
+		prefix, body := line[:marker], line[marker+len(listMarker):]
+		indent := ansi.StringWidth(prefix)
+		wrapped := ansi.Wrap(body, max(1, width-indent), "")
+		out = append(out, prefix+strings.ReplaceAll(wrapped, "\n", "\n"+strings.Repeat(" ", indent)))
 	}
 	return strings.Join(out, "\n")
-}
-
-func orderedListPrefix(line string) (string, int, bool) {
-	marker := strings.Index(line, orderedListMarker)
-	if marker < 0 {
-		return line, 0, false
-	}
-	prefixWidth := ansi.StringWidth(line[:marker])
-	return strings.Replace(line, orderedListMarker, "", 1), prefixWidth, true
-}
-
-func trimRightANSIWhitespace(line string) string {
-	plain := ansi.Strip(line)
-	trimmed := strings.TrimRight(plain, " \t")
-	if trimmed == plain {
-		return line
-	}
-	return ansi.Cut(line, 0, ansi.StringWidth(trimmed))
-}
-
-func trimANSIWhitespace(line string) string {
-	plain := ansi.Strip(line)
-	trimmed := strings.TrimSpace(plain)
-	if trimmed == plain {
-		return line
-	}
-	left := ansi.StringWidth(plain) - ansi.StringWidth(strings.TrimLeft(plain, " \t"))
-	return ansi.Cut(line, left, left+ansi.StringWidth(trimmed))
 }
 
 // glamourStyle picks dark/light WITHOUT querying the terminal (no OSC leak).

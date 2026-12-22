@@ -67,7 +67,7 @@ const maxInputHistory = 100
 const bottomFixedRowsBase = 5
 const maxInputRows = 5
 const minViewportRows = 1
-const maxAutoScrollTicksWithoutDrag = 80
+const maxAutoScrollTicksWithoutDrag = 30
 
 // streamRenderThrottle bounds how often a live-streaming entry (an
 // in-progress assistant reply, rendered as markdown so it looks the same
@@ -549,7 +549,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if len(m.atMatches) > 0 {
 				m.atIndex = (m.atIndex - 1 + len(m.atMatches)) % len(m.atMatches)
 			} else if m.shouldArrowKeyScroll() {
-				m.scroll(-3)
+				m.scroll(-1)
 			} else {
 				return m, m.navigateInputHistory(-1)
 			}
@@ -562,7 +562,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if len(m.atMatches) > 0 {
 				m.atIndex = (m.atIndex + 1) % len(m.atMatches)
 			} else if m.shouldArrowKeyScroll() {
-				m.scroll(3)
+				m.scroll(1)
 			} else {
 				return m, m.navigateInputHistory(1)
 			}
@@ -679,9 +679,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			m.scroll(-3)
+			m.scroll(-1)
 		case tea.MouseWheelDown:
-			m.scroll(3)
+			m.scroll(1)
 		}
 
 	case tea.MouseClickMsg:

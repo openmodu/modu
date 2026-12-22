@@ -5,6 +5,13 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- 2026-12-22: reduced wheel and arrow scrolling to one row per event and
+  slowed edge selection to 80 ms per row. Selection padding stays out of
+  clipboard text. Reproduced split durations in nested lists and literal bold
+  delimiters after Chinese punctuation. Markdown now wraps after reserving
+  list indentation and preserves closing emphasis. Regression tests cover
+  these cases. A temporary Go view check passed at 38, 72, 120 and 190 columns.
+
 - 2026-11-14: replaced the expanded tool invocation's emoji-prone record symbol
   with a static green text circle (`●`). The existing ANSI green style was
   correct, but the old symbol appeared as a colored emoji in the reported

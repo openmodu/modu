@@ -36,7 +36,7 @@ func TestMarkdownBlockReflowsSoftLineBreaks(t *testing.T) {
 	if !strings.Contains(firstItem, "API") {
 		t.Fatalf("soft line break should reflow within the first list item:\n%s", strings.Join(lines, "\n"))
 	}
-	if strings.Contains(strings.Join(lines, "\n"), orderedListMarker) {
+	if strings.Contains(strings.Join(lines, "\n"), listMarker) {
 		t.Fatalf("internal ordered-list marker leaked into rendered output:\n%s", strings.Join(lines, "\n"))
 	}
 }
@@ -101,7 +101,7 @@ func TestMarkdownBlockUsesHangingIndentForWrappedOrderedListItem(t *testing.T) {
 
 func TestMarkdownOrderedListIndentDoesNotChangeCodeLines(t *testing.T) {
 	source := "1. code-shaped text\nplain continuation"
-	if got := markdownWithHangingOrderedLists(source, 24); got != source {
+	if got := wrapMarkdownLines(source, 24); got != source {
 		t.Fatalf("ordered-list indentation should only process renderer-marked list items:\n%s", got)
 	}
 }
@@ -225,5 +225,14 @@ func TestMarkdownBlockDoesNotRenderTablesInsideCodeFence(t *testing.T) {
 	}
 	if !strings.Contains(got, "| not | table |") {
 		t.Fatalf("code fence content missing:\n%s", got)
+	}
+}
+
+func TestMarkdownMixedChineseListLayout(t *testing.T) {
+	b := MarkdownBlock{Marker: "  ", Text: "### 两条代表性链路\n\n**1）tool_not_found（45 条，占绝大多数）**\n\n- 总耗时 11.146s，3 个错误 span：\n  - sandbox.dataplane.ExecuteCode 10.836s（首次执行，失败）\n\n补充说明：按 route 精确过滤不可用。"}
+	lines := renderedTexts(b.Render(RenderContext{ContentWidth: 36, Markdown: markdownRenderer(36)}))
+	got := strings.Join(lines, "\n")
+	if strings.Contains(got, "**") || strings.Contains(got, "###") || !strings.Contains(got, "\n      10.836s") || strings.Contains(got, "\n  \n  \n") {
+		t.Fatalf("unexpected markdown layout:\n%s", got)
 	}
 }
