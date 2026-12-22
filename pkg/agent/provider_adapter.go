@@ -196,6 +196,10 @@ func assistantProviderMessage(content []types.ContentBlock, providerMetadata map
 
 func sanitizeProviderMessages(messages []providers.Message) []providers.Message {
 	out := make([]providers.Message, 0, len(messages))
+	// Keep the first full result in this exact request. Rebuild references
+	// after compaction so they never point outside the remaining history.
+	type resultKey struct{ name, text string }
+	seen := make(map[resultKey]string)
 	for i := 0; i < len(messages); i++ {
 		msg := messages[i]
 		if msg.Role == providers.RoleTool {
@@ -219,7 +223,19 @@ func sanitizeProviderMessages(messages []providers.Message) []providers.Message 
 		j := i + 1
 		for j < len(messages) && messages[j].Role == providers.RoleTool {
 			if _, ok := toolIDs[messages[j].ToolCallID]; ok {
-				toolResults = append(toolResults, messages[j])
+				result := messages[j]
+				switch result.Name {
+				case "bash", "read", "ls", "find", "grep":
+					if text, ok := result.Content.(string); ok && len(text) >= 4096 {
+						key := resultKey{result.Name, text}
+						if id, exists := seen[key]; exists {
+							result.Content = fmt.Sprintf("[Identical output to %s call_id=%s above]", result.Name, id)
+						} else {
+							seen[key] = result.ToolCallID
+						}
+					}
+				}
+				toolResults = append(toolResults, result)
 			}
 			j++
 		}

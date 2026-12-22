@@ -2,12 +2,14 @@ package bash
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/openmodu/modu/pkg/coding_agent/tools/common"
 	"github.com/openmodu/modu/pkg/types"
 )
 
@@ -692,5 +694,48 @@ func TestFormatTimeout(t *testing.T) {
 				t.Errorf("formatTimeout(%v) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLargeShellPreviewKeepsRecoverableArtifact(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bash")
+	}
+	tool := newTestTool(t)
+	tool.artifacts = common.NewArtifactStore(t.TempDir())
+	r, err := tool.Execute(context.Background(), "long", map[string]any{"command": `printf '%030000dEND' 1`}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := mustText(t, r)
+	if len(text) > 17000 || !strings.Contains(text, "END") || !strings.Contains(text, "read_tool_result") {
+		t.Fatalf("incomplete paging hint or oversized preview: %d", len(text))
+	}
+	ref, err := tool.artifacts.Find("long")
+	if err != nil || ref.Bytes != 30003 {
+		t.Fatalf("artifact %+v %v", ref, err)
+	}
+}
+
+func TestLargeShellPreviewFallsBackOnArtifactFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bash")
+	}
+	tool := newTestTool(t)
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	tool.artifacts = common.NewArtifactStore(blocked)
+	r, err := tool.Execute(context.Background(), "long", map[string]any{"command": `printf '%030000dEND' 1`}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := mustText(t, r); len(text) != 30003 || strings.Contains(text, "read_tool_result") {
+		t.Fatalf("failed artifact lost output: %d", len(text))
+	}
+	output := r.Details.(map[string]any)["output"].(map[string]any)
+	if output["truncated"] != false || output["artifactError"] == nil {
+		t.Fatalf("incorrect fallback details: %+v", output)
 	}
 }

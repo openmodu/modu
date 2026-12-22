@@ -227,14 +227,31 @@ func (t *BashTool) Execute(ctx context.Context, toolCallID string, args map[stri
 
 	result := output.String()
 
-	preview := common.PreviewText(result, common.TextPreviewOptions{
+	// Only shorten the model preview when the complete output is recoverable.
+	maxBytes := common.DefaultMaxBytes
+	if t.artifacts != nil {
+		maxBytes = 16 * 1024
+	}
+	opts := common.TextPreviewOptions{
 		ToolCallID:    toolCallID,
 		ArtifactName:  "output",
 		ArtifactStore: t.artifacts,
 		Strategy:      common.PreviewTail,
 		MaxLines:      common.BashMaxLines,
-		MaxBytes:      common.DefaultMaxBytes,
-	})
+		MaxBytes:      maxBytes,
+	}
+	preview := common.PreviewText(result, opts)
+
+	if output, ok := preview.Details["output"].(map[string]any); ok {
+		if id, ok := output["artifactId"].(string); ok {
+			preview.Text = fmt.Sprintf("[Full output: read_tool_result call_id=%s with offset and limit]\n", id) + preview.Text
+		} else if err := output["artifactError"]; err != nil {
+			opts.ArtifactStore = nil
+			opts.MaxBytes = common.DefaultMaxBytes
+			preview = common.PreviewText(result, opts)
+			preview.Details["output"].(map[string]any)["artifactError"] = err
+		}
+	}
 
 	exitCode := 0
 	timedOut := false

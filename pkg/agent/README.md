@@ -4,6 +4,10 @@
 
 `pkg/agent` runs a ReAct-style agent loop and exposes a stateful `Agent` facade. It owns execution behavior, queues, events, interrupts, and resume handling; shared contracts such as messages, configuration, tools, and state remain in `pkg/types`, while concrete tools belong in host packages.
 
+The default LLM records SHA-256 fingerprints of the system prompt and sorted tool definitions on completed assistant messages before emitting the final event. Provider-specific formatting and conversation history are outside these fingerprints.
+
+The provider adapter forwards cache retention. For identical outputs of at least 4 KiB from the same built-in file, search or shell tool, it keeps the first full result and references its call ID in subsequent results. References are rebuilt per request to survive history changes.
+
 ## Dependency boundary
 
 | Component | Responsibility |

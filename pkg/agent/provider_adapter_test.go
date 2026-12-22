@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/openmodu/modu/pkg/providers"
@@ -216,5 +217,20 @@ func TestBuildChatRequestCarriesReasoningAndProviderMetadata(t *testing.T) {
 	}
 	if got := string(req.Messages[0].ProviderMetadata["openai.responses.output"]); got != string(metadata["openai.responses.output"]) {
 		t.Fatalf("provider metadata was not preserved: %q", got)
+	}
+}
+
+func TestRepeatedLargeToolResultUsesEarlierCall(t *testing.T) {
+	raw := strings.Repeat("log line\n", 650)
+	var messages []providers.Message
+	for _, id := range []string{"a", "b"} {
+		messages = append(messages, providers.Message{Role: providers.RoleAssistant, ToolCalls: []providers.ToolCall{{ID: id}}}, providers.Message{Role: providers.RoleTool, ToolCallID: id, Name: "bash", Content: raw})
+	}
+	got := sanitizeProviderMessages(messages)
+	if len(got) != 4 || got[1].Content != raw || got[3].ToolCallID != "b" || got[3].Content == raw || !strings.Contains(got[3].Content.(string), "call_id=a") {
+		t.Fatal("repeated result not linked to original")
+	}
+	if messages[3].Content != raw || sanitizeProviderMessages(messages[2:])[1].Content != raw {
+		t.Fatal("lost original after compaction")
 	}
 }
