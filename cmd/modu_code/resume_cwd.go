@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	coding_agent "github.com/openmodu/modu/pkg/coding_agent"
 	modutui "github.com/openmodu/modu/pkg/modu-tui"
 )
@@ -68,14 +69,21 @@ func resumeCwdsDiffer(currentCwd, sessionCwd string) bool {
 }
 
 func resumeCwdPromptRequest(currentCwd, sessionCwd string) modutui.HumanPromptRequest {
+	label := func(path string) string {
+		path = ansi.Strip(path)
+		if width := ansi.StringWidth(path); width > 40 {
+			return ansi.TruncateLeft(path, width-39, "…")
+		}
+		return path
+	}
 	return modutui.HumanPromptRequest{
 		ID:    "resume-cwd",
 		Title: "Choose working directory to resume this session",
 		Body: "Session = cwd recorded in the resumed session\n" +
 			"Current = your current working directory",
 		Options: []modutui.HumanPromptOption{
-			{Label: "Use session directory (" + sessionCwd + ")", Value: sessionCwd},
-			{Label: "Use current directory (" + currentCwd + ")", Value: currentCwd},
+			{Label: "Use session directory (" + label(sessionCwd) + ")", Value: sessionCwd},
+			{Label: "Use current directory (" + label(currentCwd) + ")", Value: currentCwd},
 		},
 		DefaultIndex: 0,
 	}

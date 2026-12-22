@@ -69,6 +69,8 @@ err := session.PromptWithImages(context.Background(), "解释这张截图", []ty
 
 跨进程会话通信可通过 `CodingSessionOptions.EnableSessionIPC` 显式启用。单一本地 app-server 只暴露一个 UDS；`session_list` 同时发现在线和持久化 Session，`session_send` 会恢复 `notLoaded` 目标、启动空闲目标，或给忙碌目标追加 follow-up。交互式 `modu_code` 会自动启动并连接 daemon；print、RPC、ACP 和嵌入式会话默认关闭。生命周期、协议与安全边界见 [Session IPC](sessionipc/README.md)。
 
+交互式会话选择器可调用 `ResumeSessionWithCwdChoice(file, choose)`。目录不同时，回调返回 true 表示使用会话记录的目录，false 表示保留当前目录，返回错误会在切换前取消操作。传入 nil 时沿用 `ResumeSession` 的提示方式。
+
 ## 运行控制
 
 - 后台 Bash 返回 `bash_id`；默认编码工具集同时注册 `bash_output` 和 `kill_bash`。

@@ -76,6 +76,8 @@ Interactive hosts can build a non-persistent side conversation with `BeginSideTh
 
 Cross-process communication is opt-in through `CodingSessionOptions.EnableSessionIPC`. A single local app-server exposes one UDS, while `session_list` includes both live and persisted sessions. `session_send` resumes a `notLoaded` target, starts an idle target, or queues a follow-up for a busy target. Interactive `modu_code` starts and connects to the daemon automatically; print, RPC, ACP, and embedded sessions remain disabled by default. See [Session IPC](sessionipc/README.md) for lifecycle, protocol, and security details.
 
+For an interactive session picker, call `ResumeSessionWithCwdChoice(file, choose)`. When directories differ, return true to use the recorded directory or false to keep the current one. Returning an error cancels before the switch. A nil callback uses the same prompt as `ResumeSession`.
+
 ## Operational controls
 
 - Background Bash calls return a `bash_id`; the default coding tool provider also registers `bash_output` and `kill_bash`.

@@ -333,6 +333,17 @@ func (e *moduTUICommandExecutor) executeBuiltin(ctx context.Context, invocation 
 		e.presenter.Text(modutui.RoleAssistant, "command requires an active session")
 		return
 	}
+	if definition.Name == "/resume" {
+		if e.resumeBusy() {
+			e.presenter.Text(modutui.RoleAssistant, "Wait for the current task to finish before switching sessions.")
+			return
+		}
+		arg := strings.TrimSpace(invocation.Args)
+		if arg == "" || arg == "all" {
+			e.openResumePanel(arg == "all")
+			return
+		}
+	}
 	printer := &moduTUISlashPrinter{}
 	previousSessionFile := e.session.GetSessionFile()
 	previousLeafID := e.session.GetSessionLeafID()
@@ -341,8 +352,7 @@ func (e *moduTUICommandExecutor) executeBuiltin(ctx context.Context, invocation 
 		e.client.ClearTranscript()
 	}
 	if e.session.GetSessionFile() != previousSessionFile || e.session.GetSessionLeafID() != previousLeafID {
-		e.client.ReplaceEntries(moduTUITranscriptEntries(e.session, newModuTUIEventPresenter()))
-		e.client.SetFooter(moduTUIFooter(e.session))
+		e.refreshSessionView()
 	}
 	if entry, ok := printer.Entry(); ok {
 		e.client.AppendEntry(entry)

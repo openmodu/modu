@@ -403,7 +403,9 @@ token = "123456:bot-token"
 | `/session` | 查看会话摘要（id、名称、cwd、模型、消息数、tokens、plan/worktree、资源） |
 | `/name <name>` | 设置会话名称 |
 | `/sessions [all]` | 列出当前项目或全部项目的会话 |
-| `/resume <file>` | 切换到指定会话文件 |
+| `/resume` | 在 TUI 按最近更新时间列出当前项目的历史会话，↑/↓ 选择，Enter 恢复，Esc 取消 |
+| `/resume all` | 在 TUI 查看全部项目的会话，按 a 切换列表范围。跨项目时可选择工作目录 |
+| `/resume <id>`、`/resume <file>` | 按会话 ID、唯一前缀或文件路径直接恢复 |
 | `/session delete <file>` | 删除非当前会话文件 |
 | `/fork-session <file>` | 从已有会话复制一份到当前项目 |
 | `/fork <entry-id>` | 从历史位置 fork |

@@ -10,6 +10,12 @@
 
 网络工具与其他工具一样经过现有权限规则和交互审批。Provider、API Key 和自定义 Endpoint 的配置格式见[详细文档](../../docs/reference/coding-agent.md#配置)。
 
+## 切换会话
+
+在 TUI 输入 `/resume`，用 ↑/↓ 或 j/k 选择会话，按 Enter 恢复，Esc 取消。列表按最近更新时间排序，默认只显示当前项目，隐藏当前会话和没有消息的会话。按 a 切换项目范围，也可以用 `/resume all` 直接查看全部项目。
+
+跨项目恢复时可以选择使用原会话目录或保留当前目录，按 Esc 会取消切换。仍可用 `/resume <ID 或文件路径>` 直接恢复。
+
 ## Trust、Hooks 与回退
 
 - `/trust status|on|off|once` 查看或设置当前目录信任状态。持久化决定写入 `~/.modu/trust.json`；`once` 只在本进程有效。可信项目可自动执行 `write`、`edit`、`kill_bash` 和普通 Bash，但危险 Bash 仍然要求确认，显式 deny 规则仍然优先。

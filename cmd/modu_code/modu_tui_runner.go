@@ -201,6 +201,10 @@ func runModuTUI(ctx context.Context, session *coding_agent.CodingSession, model 
 			},
 			Submit: submit,
 			PanelAction: func(action modutui.PanelAction) {
+				if action.PanelID == resumePanelID {
+					tuiRuntime.Go("resume session", func() { commandExecutor.handleResumeAction(ctx, action) })
+					return
+				}
 				workflowController.HandleAction(ctx, tuiRuntime, commandExecutor, action)
 			},
 			PanelClosed: workflowController.Forget,

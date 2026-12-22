@@ -229,7 +229,10 @@ type RemoveEntryUpdate struct{ ID string }
 
 func (RemoveEntryUpdate) isUpdate() {}
 
-type ReplaceEntriesUpdate struct{ Entries []Entry }
+type ReplaceEntriesUpdate struct {
+	Entries       []Entry
+	InfoCardLines []string // nil preserves the current card.
+}
 
 func (ReplaceEntriesUpdate) isUpdate() {}
 
@@ -339,6 +342,9 @@ func cloneUpdate(update Update) Update {
 	case RemoveEntryUpdate:
 		return update
 	case ReplaceEntriesUpdate:
+		if update.InfoCardLines != nil {
+			update.InfoCardLines = append([]string{}, update.InfoCardLines...)
+		}
 		entries := make([]Entry, len(update.Entries))
 		for i := range update.Entries {
 			entries[i] = cloneEntry(update.Entries[i])

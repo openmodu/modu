@@ -98,7 +98,7 @@ The host feeds runtime state into the model with the closed `Update` protocol:
 |---|---|
 | `AppendEntryUpdate` | Append one standard transcript entry |
 | `UpsertEntryUpdate` / `RemoveEntryUpdate` | Replace or remove one stable entry |
-| `ReplaceEntriesUpdate` / `ClearEntriesUpdate` | Replace or clear the transcript |
+| `ReplaceEntriesUpdate` / `ClearEntriesUpdate` | Replace or clear the transcript. Set `InfoCardLines` on replacement to refresh the session header in the same update. A nil slice keeps the existing header. |
 | `SetStatusUpdate` | Update Agent status; `TTL` clears a temporary notice |
 | `SetFooterUpdate` | Update model, context, or working-directory metadata below input |
 | `SetBusyUpdate` | Mark the host runtime busy or idle |

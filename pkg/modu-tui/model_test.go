@@ -3543,3 +3543,19 @@ func TestMultilineHighlightAlignsWithoutCopyingPadding(t *testing.T) {
 		t.Fatalf("selection = %q", got)
 	}
 }
+
+func TestListPanelPageKeepsSelectionVisible(t *testing.T) {
+	m := NewModel(Options{Width: 68, Height: 15})
+	rows := make([]PanelRow, 32)
+	for i := range rows {
+		rows[i].Label = fmt.Sprintf("Session %02d", i)
+	}
+	m.openHostPanel(Panel{ID: "sessions", Title: "Sessions", Rows: rows}, false)
+	for _, key := range []rune{tea.KeyPgDown, tea.KeyEnd, tea.KeyPgUp, tea.KeyHome} {
+		next, _ := m.Update(tea.KeyPressMsg{Code: key})
+		m = next.(Model)
+		if !strings.Contains(ansi.Strip(m.render()), "> "+rows[m.panelSelected].Label) {
+			t.Errorf("hidden selection %d after key %d", m.panelSelected, key)
+		}
+	}
+}

@@ -339,20 +339,27 @@ func (s *CodingSession) ResumeByID(id string) error {
 	if err != nil {
 		return err
 	}
-	return s.resumeSession(info.Path, info.Cwd)
+	return s.resumeSession(info.Path, info.Cwd, nil)
 }
 
 // ResumeSession switches to a saved session file and, when its recorded cwd
 // differs, asks whether to use the session directory or the current directory.
 func (s *CodingSession) ResumeSession(sessionFile string) error {
+	return s.ResumeSessionWithCwdChoice(sessionFile, nil)
+}
+
+// ResumeSessionWithCwdChoice lets a picker choose whether to use a different
+// recorded directory. A choice error aborts before changing session or cwd.
+// A nil callback uses the regular extension prompt.
+func (s *CodingSession) ResumeSessionWithCwdChoice(sessionFile string, useRecorded func(current, recorded string) (bool, error)) error {
 	header, err := session.ReadSessionHeader(sessionFile)
 	if err != nil {
 		return fmt.Errorf("read session header: %w", err)
 	}
-	return s.resumeSession(sessionFile, header.Cwd)
+	return s.resumeSession(sessionFile, header.Cwd, useRecorded)
 }
 
-func (s *CodingSession) resumeSession(sessionFile, sessionCwd string) error {
+func (s *CodingSession) resumeSession(sessionFile, sessionCwd string, useRecorded func(current, recorded string) (bool, error)) error {
 	newMgr, err := session.NewManagerFromFile(sessionFile)
 	if err != nil {
 		return fmt.Errorf("failed to load session: %w", err)
@@ -361,13 +368,14 @@ func (s *CodingSession) resumeSession(sessionFile, sessionCwd string) error {
 	currentCwd := s.cwd
 	selectedCwd := currentCwd
 	if strings.TrimSpace(sessionCwd) != "" && resumeCwdsDiffer(currentCwd, sessionCwd) {
-		sessionOption := "Use session directory (" + sessionCwd + ")"
-		currentOption := "Use current directory (" + currentCwd + ")"
-		choice := s.requestExtensionSelect(
-			"Choose working directory to resume this session",
-			[]string{sessionOption, currentOption},
-		)
-		if choice == sessionOption {
+		if useRecorded == nil {
+			useRecorded = s.promptResumeDirectory
+		}
+		use, err := useRecorded(currentCwd, sessionCwd)
+		if err != nil {
+			return err
+		}
+		if use {
 			selectedCwd = sessionCwd
 		}
 	}
@@ -379,6 +387,16 @@ func (s *CodingSession) resumeSession(sessionFile, sessionCwd string) error {
 		s.SwitchCwd(selectedCwd)
 	}
 	return s.switchSessionManager(newMgr)
+}
+
+func (s *CodingSession) promptResumeDirectory(current, recorded string) (bool, error) {
+	sessionOption := "Use session directory (" + recorded + ")"
+	currentOption := "Use current directory (" + current + ")"
+	choice := s.requestExtensionSelect(
+		"Choose working directory to resume this session",
+		[]string{sessionOption, currentOption},
+	)
+	return choice == sessionOption, nil
 }
 
 func resumeCwdsDiffer(currentCwd, sessionCwd string) bool {

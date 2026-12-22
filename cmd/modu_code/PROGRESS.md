@@ -5,6 +5,13 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- TUI `/resume` opens a current-project picker. Press a for all projects or
+  enter `/resume all`. Direct ID and path commands remain available.
+  Regression tests cover missing files, busy sessions, replay, off-screen
+  selection after paging, and Esc accepting a directory by mistake. Verified
+  switching and cancelling across projects with `go run` in an isolated
+  92-column terminal.
+
 - 2026-12-22: reduced wheel and arrow scrolling to one row per event and
   slowed edge selection to 80 ms per row. Selection padding stays out of
   clipboard text. Reproduced split durations in nested lists and literal bold

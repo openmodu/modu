@@ -894,6 +894,9 @@ func (m Model) applyHostUpdate(update Update) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case ReplaceEntriesUpdate:
+		if update.InfoCardLines != nil {
+			m.infoCardLines = cleanInfoCardLines(update.InfoCardLines)
+		}
 		m.entries = nil
 		m.clearSelection()
 		for _, entry := range update.Entries {
@@ -1331,6 +1334,16 @@ func (m *Model) atBottom() bool { return m.viewOffset() >= m.maxOffset() }
 func (m *Model) scroll(n int) {
 	if m.panel != nil {
 		m.panelOffset = clamp(m.panelOffset+n, 0, m.maxOffset())
+		// Keep Enter bound to a visible row when paging or using the wheel.
+		if len(m.panel.Lines) == 0 && len(m.panelRowLines) > 0 {
+			top := m.panelOffset - m.panelRowLines[0]
+			selected := clamp(m.panelSelected, top, top+max(1, m.vpHeight())-1)
+			selected = clamp(selected, 0, len(m.panelRowLines)-1)
+			if selected != m.panelSelected {
+				m.panelSelected = selected
+				m.panelLines = m.buildPanelLines()
+			}
+		}
 		return
 	}
 	before := m.yOffset
@@ -2792,8 +2805,14 @@ func (m Model) handlePanelKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scroll(max(1, m.vpHeight()-1))
 	case msg.Code == tea.KeyHome:
 		m.panelOffset = 0
+		if len(m.panel.Lines) == 0 {
+			m.panelSelected = 0
+		}
 	case msg.Code == tea.KeyEnd || msg.String() == "ctrl+end":
 		m.panelOffset = m.maxOffset()
+		if len(m.panel.Lines) == 0 && len(m.panel.Rows) > 0 {
+			m.panelSelected = len(m.panel.Rows) - 1
+		}
 	}
 	m.rebuild()
 	return m, nil
