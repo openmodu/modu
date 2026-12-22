@@ -32,3 +32,19 @@ func TestToolDefinitionsSortMCPToolsAfterOtherTools(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestPrefixUsesCanonicalToolDefinitions(t *testing.T) {
+	a := toolDefinitions([]types.Tool{orderedTool("write"), orderedTool("read")})
+	b := toolDefinitions([]types.Tool{orderedTool("read"), orderedTool("write")})
+	first := requestPrefix("prompt", a)
+	if first == nil || *first != *requestPrefix("prompt", b) {
+		t.Fatal("tool discovery order changed prefix")
+	}
+	b[0].Parameters = map[string]any{"type": "string"}
+	if first.Tools == requestPrefix("prompt", b).Tools {
+		t.Fatal("schema change was missed")
+	}
+	if first.System == requestPrefix("updated", a).System {
+		t.Fatal("system change was missed")
+	}
+}

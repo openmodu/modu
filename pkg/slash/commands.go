@@ -44,6 +44,7 @@ const (
 	commandCompact
 	commandMemory
 	commandTokens
+	commandCache
 	commandContext
 	commandSession
 	commandName
@@ -83,6 +84,7 @@ func CommandDefinitions() []CommandDefinition {
 		{Name: "/compact", Description: "Manually trigger context compaction", operation: commandCompact},
 		{Name: "/memory", Description: "Show status or organize stored memory", operation: commandMemory},
 		{Name: "/tokens", Description: "Show token usage", operation: commandTokens},
+		{Name: "/cache", Description: "Show prompt cache usage and prefix changes", operation: commandCache},
 		{Name: "/context", Description: "Show loaded context", operation: commandContext},
 		{Name: "/session", Description: "Show, name, or delete a session", operation: commandSession},
 		{Name: "/name", Description: "Set the current session name", operation: commandName},
@@ -198,6 +200,10 @@ func executeCommand(ctx context.Context, operation commandOperation, invokedName
 	case commandTokens:
 		stats := session.GetSessionStats()
 		r.PrintInfo(fmt.Sprintf("tokens used this session: %d", stats.TotalTokens))
+		return false
+
+	case commandCache:
+		printCache(session, r)
 		return false
 
 	case commandContext:

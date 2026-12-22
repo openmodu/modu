@@ -4,6 +4,8 @@
 
 Import this package when two components must share the same Go type identity for `Config`, `AgentContext`, `State`, `Event`, `Tool`, `ToolResult`, `ToolApprovalDecision`, `RuntimeHooks`, or loop input and output values.
 
+`AssistantMessage.CachePrefix` optionally carries system and tool fingerprints for local cache diagnostics. Older saved replies may omit this field.
+
 ## File ownership
 
 | File | Contracts |

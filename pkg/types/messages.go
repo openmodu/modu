@@ -23,6 +23,7 @@ type UserMessage struct {
 
 // AssistantMessage is a message from the assistant, containing rich content blocks.
 type AssistantMessage struct {
+	CachePrefix      *CachePrefix               `json:"cachePrefix,omitempty"`
 	Role             string                     `json:"role"`
 	Content          []ContentBlock             `json:"content"`
 	ProviderID       string                     `json:"provider,omitempty"`
@@ -33,6 +34,13 @@ type AssistantMessage struct {
 	ErrorMessage     string                     `json:"errorMessage,omitempty"`
 	Timing           *MessageTiming             `json:"timing,omitempty"`
 	Timestamp        int64                      `json:"timestamp"`
+}
+
+// CachePrefix fingerprints the common request inputs before provider encoding.
+// These local diagnostics are not model instructions or a provider cache key.
+type CachePrefix struct {
+	System string `json:"system"`
+	Tools  string `json:"tools"`
 }
 
 // MessageTiming records when a model call actually happened, in epoch

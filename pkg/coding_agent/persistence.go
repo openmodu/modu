@@ -100,7 +100,7 @@ func agentMessageUsageTokens(msg types.AgentMessage) int {
 func usageTokens(usage types.AgentUsage) int {
 	tokens := usage.TotalTokens
 	if tokens == 0 {
-		tokens = usage.Input + usage.Output
+		tokens = usage.Input + usage.Output + usage.CacheRead + usage.CacheWrite
 	}
 	if tokens < 0 {
 		return 0
@@ -334,6 +334,7 @@ func unmarshalAgentMessageRaws(raws []json.RawMessage) []types.AgentMessage {
 // dispatching on each content block's "type" field.
 func unmarshalAssistantMessage(raw json.RawMessage) (types.AssistantMessage, error) {
 	var wire struct {
+		CachePrefix      *types.CachePrefix         `json:"cachePrefix,omitempty"`
 		Role             string                     `json:"role"`
 		Content          []json.RawMessage          `json:"content"`
 		ProviderID       string                     `json:"provider,omitempty"`
@@ -358,6 +359,7 @@ func unmarshalAssistantMessage(raw json.RawMessage) (types.AssistantMessage, err
 		ProviderID:       wire.ProviderID,
 		Model:            wire.Model,
 		ProviderMetadata: wire.ProviderMetadata,
+		CachePrefix:      wire.CachePrefix,
 		Usage:            wire.Usage,
 		StopReason:       wire.StopReason,
 		ErrorMessage:     wire.ErrorMessage,

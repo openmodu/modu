@@ -51,9 +51,8 @@ type SessionStats struct {
 	MessageCount   int   `json:"messageCount"`
 	SessionStarted int64 `json:"sessionStarted"`
 	DurationMs     int64 `json:"durationMs"`
-	// CacheReadTokens and FreshInputTokens are the lifetime sums across every
-	// assistant turn in the session (not just the current context window),
-	// used to report a prompt-cache hit rate.
+	// CacheReadTokens and FreshInputTokens sum the retained assistant replies.
+	// Fresh input includes separately reported cache writes.
 	CacheReadTokens  int `json:"cacheReadTokens"`
 	FreshInputTokens int `json:"freshInputTokens"`
 }

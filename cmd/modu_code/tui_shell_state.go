@@ -119,7 +119,7 @@ func moduTUIFooter(session *coding_agent.CodingSession) string {
 	return strings.Join(append(parts, compactModuTUICwd(cwd)), " · ")
 }
 
-// moduTUICacheHitRate reports the session's lifetime prompt-cache hit rate as
+// moduTUICacheHitRate reports the retained messages' prompt-cache hit rate as
 // "cache NN%". Returns "" before any input tokens have been recorded (a
 // fresh session has nothing to report yet), so the footer segment appears
 // only once it means something.

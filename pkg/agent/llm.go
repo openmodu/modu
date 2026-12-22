@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand"
@@ -86,13 +88,15 @@ func completeOnce(ctx context.Context, input types.LLMInput) (*types.AssistantMe
 		}
 	}
 
+	tools := toolDefinitions(input.Context.Tools)
+	prefix := requestPrefix(input.Context.SystemPrompt, tools)
 	// Stamped before the provider call so the recorded wait includes connecting
 	// and the model's own latency, not just what arrives on the stream.
 	requestStart := time.Now()
 	response, err := streamFn(ctx, input.Options.Model, &types.LLMContext{
 		SystemPrompt: input.Context.SystemPrompt,
 		Messages:     []types.AgentMessage(messages),
-		Tools:        toolDefinitions(input.Context.Tools),
+		Tools:        tools,
 	}, &types.SimpleStreamOptions{
 		StreamOptions: types.StreamOptions{
 			Temperature:     input.Options.Temperature,
@@ -109,7 +113,18 @@ func completeOnce(ctx context.Context, input types.LLMInput) (*types.AssistantMe
 	if err != nil {
 		return nil, err
 	}
-	return collectAssistantMessage(response, input.Events, requestStart)
+	return collectAssistantMessage(response, input.Events, requestStart, prefix)
+}
+
+func requestPrefix(system string, tools []types.ToolDefinition) *types.CachePrefix {
+	data, err := json.Marshal(tools)
+	if err != nil {
+		return nil
+	}
+	return &types.CachePrefix{
+		System: fmt.Sprintf("%x", sha256.Sum256([]byte(system))),
+		Tools:  fmt.Sprintf("%x", sha256.Sum256(data)),
+	}
 }
 
 func defaultConvertToLLM(messages []types.AgentMessage) []types.AgentMessage {
@@ -124,7 +139,7 @@ func defaultConvertToLLM(messages []types.AgentMessage) []types.AgentMessage {
 }
 
 func collectAssistantMessage(
-	response types.EventStream, events types.EventSink, requestStart time.Time,
+	response types.EventStream, events types.EventSink, requestStart time.Time, prefix *types.CachePrefix,
 ) (*types.AssistantMessage, error) {
 	if events == nil {
 		events = discardEvents{}
@@ -157,6 +172,7 @@ func collectAssistantMessage(
 			if finalMessage == nil {
 				return nil, fmt.Errorf("missing final message")
 			}
+			finalMessage.CachePrefix = prefix
 			applyMessageTiming(finalMessage, requestStart, firstToken)
 			if !addedStart {
 				events.Emit(types.Event{Type: types.EventTypeMessageStart, Message: *finalMessage})
@@ -173,6 +189,7 @@ func collectAssistantMessage(
 	if finalMessage == nil {
 		return nil, fmt.Errorf("missing final message")
 	}
+	finalMessage.CachePrefix = prefix
 	applyMessageTiming(finalMessage, requestStart, firstToken)
 	if !addedStart {
 		events.Emit(types.Event{Type: types.EventTypeMessageStart, Message: *finalMessage})

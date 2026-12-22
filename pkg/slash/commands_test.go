@@ -1106,3 +1106,38 @@ func TestHandleTrajectoryTaskRequiresAnID(t *testing.T) {
 		t.Fatalf("expected usage, got:\n%s", printer.String())
 	}
 }
+
+func TestCacheCommand(t *testing.T) {
+	s := trajectorySession(t, t.TempDir(), &types.Model{ID: "test", ProviderID: "test"})
+	defer s.Close("test")
+	check := func(wants ...string) {
+		t.Helper()
+		p := &capturePrinter{}
+		handled, exit := handleLine(context.Background(), "/cache", s, p, nil)
+		if !handled || exit {
+			t.Fatal("missing /cache")
+		}
+		for _, want := range wants {
+			if !strings.Contains(p.String(), want) {
+				t.Errorf("missing %q in %s", want, p.String())
+			}
+		}
+	}
+	check("No input usage")
+	s.GetAgent().AppendMessage(types.AssistantMessage{Usage: types.AgentUsage{Input: 70, CacheWrite: 30}})
+	check("After first: n/a", "Zero reads: 1")
+	s.GetAgent().AppendMessage(&types.AssistantMessage{Usage: types.AgentUsage{Input: 20, CacheRead: 180}})
+	check("Overall: 60.00%", "After first: 90.00%", "Latest: 90.00%", "Input: 300", "uncached 120", "writes 30", "Requests: 2", "#2", "unknown")
+	if rate, ok := s.GetSessionStats().CacheHitRate(); !ok || rate != 0.6 {
+		t.Fatalf("footer rate %v", rate)
+	}
+	for range 7 {
+		s.GetAgent().AppendMessage(types.AssistantMessage{Usage: types.AgentUsage{CacheRead: 100}})
+	}
+	p := &capturePrinter{}
+	handleLine(context.Background(), "/cache", s, p, nil)
+	if strings.Contains(p.String(), "#1 ") || !strings.Contains(p.String(), "#2 ") || !strings.Contains(p.String(), "#9 ") || !strings.Contains(p.String(), "Input: 1000") {
+		t.Fatalf("recent rows must not truncate totals: %s", p.String())
+	}
+
+}
