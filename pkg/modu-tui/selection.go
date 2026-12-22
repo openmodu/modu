@@ -9,6 +9,8 @@ import (
 	"github.com/atotto/clipboard"
 	osc52 "github.com/aymanbagabas/go-osc52/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 var writeLocalClipboard = clipboard.WriteAll
@@ -31,23 +33,30 @@ type clipboardCopyResultMsg struct {
 	osc52String string
 }
 
+func (m *Model) selectionLines() []string {
+	if m.panel != nil {
+		return m.panelLines
+	}
+	return m.lines
+}
+
 func (m *Model) lineWidth(li int) int {
-	if li < 0 || li >= len(m.lines) {
+	if li < 0 || li >= len(m.selectionLines()) {
 		return 0
 	}
-	return ansi.StringWidth(ansi.Strip(m.lines[li]))
+	return ansi.StringWidth(ansi.Strip(m.selectionLines()[li]))
 }
 
 func (m *Model) clampSelection() {
 	if !m.hasSelection() {
 		return
 	}
-	if len(m.lines) == 0 {
+	if len(m.selectionLines()) == 0 {
 		m.clearSelection()
 		return
 	}
 	clampCell := func(c cell) cell {
-		c.line = clamp(c.line, 0, len(m.lines)-1)
+		c.line = clamp(c.line, 0, len(m.selectionLines())-1)
 		c.col = clamp(c.col, 0, m.lineWidth(c.line))
 		return c
 	}
@@ -56,7 +65,7 @@ func (m *Model) clampSelection() {
 }
 
 func (m *Model) highlightLine(li int) string {
-	ln := m.lines[li]
+	ln := m.selectionLines()[li]
 	if !m.hasSelection() {
 		return ln
 	}
@@ -87,7 +96,7 @@ func (m *Model) highlightLine(li int) string {
 
 func (m *Model) onPress(x, y int) tea.Cmd {
 	h := m.vpHeight()
-	statusRow := h + m.approvalPanelHeight() + m.humanPromptPanelHeight() + m.completionPanelHeight() + m.todoPanelHeight() + 1
+	statusRow := h + m.approvalPanelHeight() + m.humanPromptPanelHeight() + m.completionPanelHeight() + m.todoPanelHeight() + m.queuedPanelHeight() + 1
 	if m.showJumpPanel() && y == statusRow {
 		m.jumpToBottom()
 		return nil
@@ -99,14 +108,16 @@ func (m *Model) onPress(x, y int) tea.Cmd {
 		// this is a click (toggle) or a drag (selection) is decided on
 		// release by resolvePendingToggle.
 		m.pendingToggle = -1
-		if idx, ok := m.headers[m.yOffset+y]; ok {
+		if idx, ok := m.headers[m.viewOffset()+y]; ok && m.panel == nil {
 			m.pendingToggle = idx
 		}
 		m.selecting = true
-		m.follow = false
+		if m.panel == nil {
+			m.follow = false
+		}
 		m.dragCol = max(0, x)
 		m.autoScrollTicks = 0
-		c := m.cellAt(m.yOffset+y, x)
+		c := m.cellAt(m.viewOffset()+y, x)
 		m.selStart, m.selEnd = c, c
 		m.status = ""
 	}
@@ -138,7 +149,7 @@ func (m *Model) onDrag(x, y int) tea.Cmd {
 	yy := clamp(y, 0, h-1)
 	m.dragCol = max(0, x)
 	m.autoScrollTicks = 0
-	m.selEnd = m.cellAt(m.yOffset+yy, x)
+	m.selEnd = m.cellAt(m.viewOffset()+yy, x)
 	switch {
 	case y <= 0:
 		m.autoScroll = -1
@@ -162,7 +173,10 @@ func (m *Model) copySelection() tea.Cmd {
 	if !m.hasSelection() {
 		return nil
 	}
-	text := m.selectedText()
+	return copyText(m.selectedText())
+}
+
+func copyText(text string) tea.Cmd {
 	if text == "" {
 		return nil
 	}
@@ -225,10 +239,10 @@ func clipboardSequence(text string) string {
 }
 
 func (m *Model) cellAt(line, x int) cell {
-	line = clamp(line, 0, max(0, len(m.lines)-1))
+	line = clamp(line, 0, max(0, len(m.selectionLines())-1))
 	w := 0
-	if line < len(m.lines) {
-		w = ansi.StringWidth(ansi.Strip(m.lines[line]))
+	if line < len(m.selectionLines()) {
+		w = ansi.StringWidth(ansi.Strip(m.selectionLines()[line]))
 	}
 	return cell{line: line, col: clamp(x, 0, w)}
 }
@@ -246,20 +260,27 @@ func (m *Model) selRange() (cell, cell) {
 }
 
 func (m *Model) selectedText() string {
-	if !m.hasSelection() || len(m.lines) == 0 {
+	if !m.hasSelection() || len(m.selectionLines()) == 0 {
 		return ""
 	}
 	lo, hi := m.selRange()
-	lo.line = clamp(lo.line, 0, len(m.lines)-1)
-	hi.line = clamp(hi.line, 0, len(m.lines)-1)
+	lo.line = clamp(lo.line, 0, len(m.selectionLines())-1)
+	hi.line = clamp(hi.line, 0, len(m.selectionLines())-1)
 	lo.col = clamp(lo.col, 0, m.lineWidth(lo.line))
 	hi.col = clamp(hi.col, 0, m.lineWidth(hi.line))
-	var parts []string
+	var parts strings.Builder
 	for line := lo.line; line <= hi.line; {
+		if line > lo.line {
+			if sep, ok := m.wrapSpaces[line]; ok && m.panel == nil {
+				parts.WriteString(sep)
+			} else {
+				parts.WriteByte('\n')
+			}
+		}
 		if copyBlock := m.copyBlockAt(line); copyBlock != "" {
 			start, stop := m.copyBlockBounds(line)
 			if line == start && m.selectionCoversCopyBlock(lo, hi, start, stop) {
-				parts = append(parts, copyBlock)
+				parts.WriteString(copyBlock)
 				line = stop + 1
 				continue
 			}
@@ -272,18 +293,18 @@ func (m *Model) selectedText() string {
 		if line == hi.line {
 			to = hi.col
 		}
-		selected := cellSlice(ansi.Strip(m.lines[line]), from, to)
+		selected := cellSlice(ansi.Strip(m.selectionLines()[line]), from, to)
 		// Rendered transcript rows may be padded to the terminal width so a
 		// shorter redraw clears stale cells. That padding is layout, not text,
 		// and must not enter the clipboard when a drag reaches the row's end.
-		parts = append(parts, strings.TrimRight(selected, " "))
+		parts.WriteString(strings.TrimRight(selected, " "))
 		line++
 	}
-	return strings.Join(parts, "\n")
+	return parts.String()
 }
 
 func (m *Model) copyBlockAt(line int) string {
-	if line < 0 || line >= len(m.copyBlocks) {
+	if m.panel != nil || line < 0 || line >= len(m.copyBlocks) {
 		return ""
 	}
 	return m.copyBlocks[line]
@@ -314,4 +335,37 @@ func (m *Model) selectionCoversCopyBlock(lo, hi cell, start, stop int) bool {
 	stopCovered := hi.line > stop ||
 		(hi.line == stop && hi.col >= lastCell)
 	return startCovered && stopCovered
+}
+
+// Copy the source, never terminal padding, syntax colors or fence markers.
+func (m *Model) copyLatestCode() tea.Cmd {
+	for i := len(m.entries) - 1; i >= 0; i-- {
+		entry := m.entries[i]
+		if entry.Role != RoleAssistant || entry.Streaming {
+			continue
+		}
+		for j := len(entry.Nodes) - 1; j >= 0; j-- {
+			switch node := entry.Nodes[j].(type) {
+			case CodeNode:
+				if node.Code != "" {
+					return copyText(node.Code)
+				}
+			case MarkdownNode:
+				src := []byte(node.Text)
+				doc := markdownTableParser.Parser().Parse(text.NewReader(src))
+				var code string
+				_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+					if entering && (n.Kind() == ast.KindFencedCodeBlock || n.Kind() == ast.KindCodeBlock) {
+						code = string(n.Lines().Value(src))
+					}
+					return ast.WalkContinue, nil
+				})
+				if code != "" {
+					return copyText(code)
+				}
+			}
+		}
+	}
+	m.status = "No code block to copy"
+	return nil
 }

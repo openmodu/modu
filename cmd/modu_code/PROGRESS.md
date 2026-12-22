@@ -5,6 +5,17 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- Fixed composer and selection regressions reproduced with model events.
+  Ctrl+C no longer exits from a running composer or an image-only draft.
+  History restores attachments, multiline arrows move within the draft, and
+  slash completion echoes the command executed. Paste cannot reach a draft
+  behind an approval. Panel selection reads the visible panel. Copy and
+  transcript search preserve the distinction between soft and hard breaks.
+- Added Ctrl+R history search, Ctrl+F transcript search, Ctrl+Y source copy,
+  editing shortcuts and shortcut hints. Ctrl+O shows scrollable approval
+  details including proposed edits and write contents. Verified multiline
+  input and both searches in an isolated tmux terminal using go run.
+
 - TUI `/resume` opens a current-project picker. Press a for all projects or
   enter `/resume all`. Direct ID and path commands remain available.
   Regression tests cover missing files, busy sessions, replay, off-screen

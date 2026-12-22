@@ -22,7 +22,7 @@ func (b MarkdownBlock) Render(ctx RenderContext) BlockRender {
 			out.Add("  ", 2)
 			marker = "  "
 		}
-		rendered := bodyLines(marker, segment.body, width, func(s string) string { return s })
+		rendered := wrappedBody(marker, segment.body, width, func(s string) string { return s }, segment.copyBlock == "")
 		for i := range rendered.Lines {
 			rendered.Lines[i].CopyBlock = segment.copyBlock
 		}

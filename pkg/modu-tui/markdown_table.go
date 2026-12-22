@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	goldast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -30,7 +31,7 @@ func renderMarkdownSegments(renderer MarkdownRenderer, content string, width int
 	source := []byte(content)
 	tables := extractMarkdownTables(source)
 	if len(tables) == 0 {
-		rendered, err := renderMarkdownText(renderer, content, width)
+		rendered, err := renderMarkdownText(renderer, content)
 		if err != nil || strings.TrimSpace(rendered) == "" {
 			return nil, err
 		}
@@ -41,7 +42,7 @@ func renderMarkdownSegments(renderer MarkdownRenderer, content string, width int
 	offset := 0
 	for _, table := range tables {
 		if table.start > offset {
-			rendered, err := renderMarkdownText(renderer, string(source[offset:table.start]), width)
+			rendered, err := renderMarkdownText(renderer, string(source[offset:table.start]))
 			if err != nil {
 				return nil, err
 			}
@@ -60,7 +61,7 @@ func renderMarkdownSegments(renderer MarkdownRenderer, content string, width int
 		offset = table.stop
 	}
 	if offset < len(source) {
-		rendered, err := renderMarkdownText(renderer, string(source[offset:]), width)
+		rendered, err := renderMarkdownText(renderer, string(source[offset:]))
 		if err != nil {
 			return nil, err
 		}
@@ -78,12 +79,12 @@ func renderMarkdownWithBorderedTables(renderer MarkdownRenderer, content string,
 	}
 	parts := make([]string, 0, len(segments))
 	for _, segment := range segments {
-		parts = append(parts, segment.body)
+		parts = append(parts, wrapMarkdownLines(segment.body, width))
 	}
 	return strings.Join(parts, "\n\n"), nil
 }
 
-func renderMarkdownText(renderer MarkdownRenderer, text string, width int) (string, error) {
+func renderMarkdownText(renderer MarkdownRenderer, text string) (string, error) {
 	text = strings.Trim(text, "\n")
 	if text == "" {
 		return "", nil
@@ -97,8 +98,11 @@ func renderMarkdownText(renderer MarkdownRenderer, text string, width int) (stri
 	if err != nil {
 		return "", err
 	}
-	out = wrapMarkdownLines(strings.Trim(out, "\n"), width)
-	return strings.ReplaceAll(out, markdownBreakSpace, ""), nil
+	// Glamour emits both the label and destination for a bare URL.
+	if (strings.HasPrefix(text, "https://") || strings.HasPrefix(text, "http://")) && strings.TrimSpace(ansi.Strip(out)) == text+" "+text {
+		return text, nil
+	}
+	return strings.Trim(out, "\n"), nil
 }
 
 // markdownWithCJKBreakOpportunities adds removable thin spaces after Chinese

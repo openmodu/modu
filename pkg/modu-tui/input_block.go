@@ -534,3 +534,74 @@ func pasteLineCount(content string) int {
 	}
 	return strings.Count(content, "\n") + 1
 }
+
+// moveVisual keeps the display column across CJK text, tokens and soft wraps.
+func (b *InputBlock) moveVisual(width, delta int) bool {
+	lines := b.visualLines(width)
+	row := 0
+	for row+1 < len(lines) && b.Cursor > lines[row].end {
+		row++
+	}
+	target := row + delta
+	if target < 0 || target >= len(lines) {
+		return false
+	}
+	r := []rune(b.Value)
+	col := ansi.StringWidth(b.expandLabels(string(r[lines[row].start:b.Cursor])))
+	dst := lines[target]
+	pos := dst.start
+	for pos < dst.end {
+		col -= ansi.StringWidth(b.expandLabels(string(r[pos])))
+		if col < 0 {
+			break
+		}
+		pos++
+	}
+	// A shared soft-wrap boundary is rendered at the end of the prior row.
+	if target > 0 && pos == lines[target-1].end && pos < dst.end {
+		pos++
+	}
+	b.Cursor = pos
+	return true
+}
+
+func (b *InputBlock) moveWord(delta int) {
+	r := []rune(b.Value)
+	if delta < 0 {
+		for b.Cursor > 0 && !isInputWordRune(r[b.Cursor-1]) {
+			b.Cursor--
+		}
+		for b.Cursor > 0 && isInputWordRune(r[b.Cursor-1]) {
+			b.Cursor--
+		}
+	} else {
+		for b.Cursor < len(r) && !isInputWordRune(r[b.Cursor]) {
+			b.Cursor++
+		}
+		for b.Cursor < len(r) && isInputWordRune(r[b.Cursor]) {
+			b.Cursor++
+		}
+	}
+}
+
+func (b *InputBlock) cutLine(backward bool) {
+	r := []rune(b.Value)
+	start, end := b.Cursor, b.Cursor
+	if backward {
+		for start > 0 && r[start-1] != '\n' {
+			start--
+		}
+		if start == end && start > 0 {
+			start--
+		}
+	} else {
+		for end < len(r) && r[end] != '\n' {
+			end++
+		}
+		if end == start && end < len(r) {
+			end++
+		}
+	}
+	b.Value = string(append(r[:start], r[end:]...))
+	b.Cursor = start
+}

@@ -3989,3 +3989,22 @@ func TestModuTUIWorkflowStructuredNavigationAction(t *testing.T) {
 		t.Fatalf("navigation panel = %#v", panel)
 	}
 }
+
+func TestApprovalIncludesProposedChanges(t *testing.T) {
+	var detail string
+	p := &moduTUIPrompter{ctx: context.Background(), client: newModuTUIClient(func(msg tea.Msg) {
+		req := msg.(modutui.RequestToolApprovalMsg)
+		detail = req.Request.Detail
+		req.Respond <- modutui.ToolApprovalDeny
+	})}
+	for _, tool := range []string{"edit", "write"} {
+		args := map[string]any{"path": "example.go", "content": "new line"}
+		if tool == "edit" {
+			args = map[string]any{"path": "example.go", "old_string": "old line", "new_string": "new line"}
+		}
+		decision, err := p.ApproveTool(tool, "preview", args)
+		if err != nil || decision != types.ToolApprovalDeny || !strings.Contains(detail, "example.go") || !strings.Contains(detail, "new line") || tool == "edit" && !strings.Contains(detail, "- old line") {
+			t.Errorf("%s preview %q, decision %v, err %v", tool, detail, decision, err)
+		}
+	}
+}

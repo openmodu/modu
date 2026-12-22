@@ -7,7 +7,6 @@ import (
 	"github.com/charmbracelet/glamour"
 	glamouransi "github.com/charmbracelet/glamour/ansi"
 	glamourstyles "github.com/charmbracelet/glamour/styles"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -91,29 +90,12 @@ func markdownWithPlaintextFences(markdown string) string {
 // Wrap after rendering so list indentation is included in the available
 // width before splitting words, including in nested lists.
 func wrapMarkdownLines(rendered string, width int) string {
-	var out []string
-	afterList := false
-	for _, line := range strings.Split(rendered, "\n") {
-		marker := strings.Index(line, listMarker)
-		if marker < 0 {
-			// Nested lists can emit one blank row per closing level.
-			if afterList && strings.TrimSpace(ansi.Strip(line)) == "" {
-				if out[len(out)-1] != "" {
-					out = append(out, "")
-				}
-				continue
-			}
-			afterList = false
-			out = append(out, ansi.Wrap(line, width, ""))
-			continue
-		}
-		afterList = true
-		prefix, body := line[:marker], line[marker+len(listMarker):]
-		indent := ansi.StringWidth(prefix)
-		wrapped := ansi.Wrap(body, max(1, width-indent), "")
-		out = append(out, prefix+strings.ReplaceAll(wrapped, "\n", "\n"+strings.Repeat(" ", indent)))
+	block := wrappedBody("  ", rendered, width, func(s string) string { return s }, true)
+	lines := make([]string, len(block.Lines))
+	for i, line := range block.Lines {
+		lines[i] = strings.TrimPrefix(line.Text, "  ")
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(lines, "\n")
 }
 
 // glamourStyle picks dark/light WITHOUT querying the terminal (no OSC leak).

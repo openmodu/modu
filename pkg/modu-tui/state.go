@@ -15,6 +15,7 @@ type transcriptModel struct {
 	// copyBlocks parallels lines. Repeated non-empty values identify one
 	// contiguous rendered block with a semantic whole-block representation.
 	copyBlocks []string
+	wrapSpaces map[int]string
 
 	headers map[int]int
 	yOffset int
@@ -79,7 +80,7 @@ type composerModel struct {
 	input               InputBlock
 	inputHistory        []string
 	historyIdx          int
-	historyHold         string
+	historyHold         InputBlock
 	imeTail             string
 	imeActive           bool
 	spellingIssues      []SpellingIssue
@@ -115,6 +116,7 @@ type composerModel struct {
 // overlayModel owns the single focused surface above the normal composer.
 // All transitions are centralized here so only one overlay can be active.
 type overlayModel struct {
+	search        *inputSearch
 	panel         *Panel
 	panelLines    []string
 	panelRowLines []int

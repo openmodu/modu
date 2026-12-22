@@ -79,8 +79,11 @@ const maxAutoScrollTicksWithoutDrag = 30
 const streamRenderThrottle = 100 * time.Millisecond
 
 type pendingApproval struct {
-	request ToolApprovalRequest
-	respond chan<- ToolApprovalDecision
+	expanded bool
+	offset   int
+	rows     []string
+	request  ToolApprovalRequest
+	respond  chan<- ToolApprovalDecision
 }
 
 type pendingHumanPrompt struct {
@@ -229,6 +232,9 @@ func (m *Model) submitInput() tea.Cmd {
 	}
 
 	display := strings.TrimSpace(m.input.DisplayValue())
+	if isSlash {
+		display = v
+	}
 	m.entries = append(m.entries, Entry{
 		Role:  RoleUser,
 		Nodes: []Node{TextNode{Text: display}},
@@ -314,7 +320,7 @@ func (m *Model) flushQueuedInput() tea.Cmd {
 func (m *Model) resetComposer() {
 	m.input.Reset()
 	m.historyIdx = len(m.inputHistory)
-	m.historyHold = ""
+	m.historyHold = InputBlock{}
 	m.clearCompletions()
 	m.invalidateSpelling()
 	m.clearSelection()
@@ -391,13 +397,29 @@ func (m *Model) loadExpandedToolArtifactsCmd() tea.Cmd {
 	return batchCmds(cmds...)
 }
 
+func (m *Model) interruptRun() tea.Cmd {
+	dropped := len(m.queued)
+	m.queued = nil
+	m.status = "interrupting"
+	if dropped > 0 {
+		m.status = fmt.Sprintf("interrupting · dropped %d queued messages", dropped)
+	}
+	return m.emitIntent(InterruptIntent{})
+}
+
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.approval != nil && m.approval.expanded {
+			m.wrapApproval()
+		}
 		m.rebuild()
 
 	case tea.KeyPressMsg:
+		if m.search != nil {
+			return m, m.searchKey(msg)
+		}
 		if m.approval != nil {
 			return m.handleApprovalKey(msg)
 		}
@@ -412,7 +434,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch {
 		case isCtrlCKey(msg):
-			if strings.TrimSpace(m.input.ExpandedValue()) != "" {
+			if m.busy || m.streaming {
+				return m, m.interruptRun()
+			}
+			if m.input.Value != "" {
 				m.resetIMEState()
 				m.input.Reset()
 				m.clearHistorySelection()
@@ -422,6 +447,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m, tea.Quit
+		case msg.String() == "ctrl+r" || msg.String() == "ctrl+f":
+			m.startSearch(msg.String() == "ctrl+r")
+			return m, nil
+		case msg.String() == "ctrl+y":
+			return m, m.copyLatestCode()
 		case isCtrlVKey(msg) && m.services.ReadClipboardImages != nil:
 			m.resetIMEState()
 			read := m.services.ReadClipboardImages
@@ -454,17 +484,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if len(m.atMatches) > 0 {
 				m.clearAtMatches()
 			} else if m.streaming || m.busy {
-				// Stopping the run drops what was queued behind it too —
-				// delivering it right after the user pressed stop is the one
-				// thing they clearly didn't ask for. Nothing is lost: queued
-				// messages are already in the input history.
-				dropped := len(m.queued)
-				m.queued = nil
-				m.status = "interrupting"
-				if dropped > 0 {
-					m.status = fmt.Sprintf("interrupting · dropped %d queued messages", dropped)
-				}
-				return m, m.emitIntent(InterruptIntent{})
+				return m, m.interruptRun()
 			}
 		case msg.String() == "ctrl+end":
 			m.resetIMEState()
@@ -475,7 +495,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.Code == tea.KeyPgDown:
 			m.resetIMEState()
 			m.scroll(max(1, m.vpHeight()-1))
-		case msg.Code == tea.KeyEnter && (msg.Mod.Contains(tea.ModShift) || msg.Mod.Contains(tea.ModAlt)):
+		case msg.String() == "ctrl+j" || msg.Text == "\x0a" || msg.Code == tea.KeyEnter && (msg.Mod.Contains(tea.ModShift) || msg.Mod.Contains(tea.ModAlt)):
 			m.resetIMEState()
 			m.input.InsertNewline()
 			m.clearHistorySelection()
@@ -496,10 +516,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if cmd := m.submitInput(); cmd != nil {
 				return m, cmd
 			}
+		case msg.String() == "ctrl+u" || msg.String() == "ctrl+k":
+			m.resetIMEState()
+			m.input.cutLine(msg.String() == "ctrl+u")
+			m.clearHistorySelection()
+			return m, m.refreshCompletions()
+		case (msg.Code == tea.KeyLeft || msg.Code == tea.KeyRight) && (msg.Mod.Contains(tea.ModCtrl) || msg.Mod.Contains(tea.ModAlt)):
+			m.resetIMEState()
+			if msg.Code == tea.KeyLeft {
+				m.input.moveWord(-1)
+			} else {
+				m.input.moveWord(1)
+			}
+			return m, m.refreshAtMatches()
 		case msg.Code == tea.KeyLeft, msg.String() == "ctrl+b":
 			m.resetIMEState()
 			m.input.MoveLeft()
-		case msg.Code == tea.KeyRight, msg.String() == "ctrl+f":
+		case msg.Code == tea.KeyRight:
 			m.resetIMEState()
 			m.input.MoveRight()
 		case msg.Code == tea.KeyHome, msg.String() == "ctrl+a":
@@ -551,6 +584,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if m.shouldArrowKeyScroll() {
 				m.scroll(-1)
 			} else {
+				if m.historyIdx == len(m.inputHistory) && m.input.moveVisual(m.inputRenderWidth(), -1) {
+					return m, m.refreshAtMatches()
+				}
 				return m, m.navigateInputHistory(-1)
 			}
 		case msg.Code == tea.KeyDown:
@@ -564,6 +600,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if m.shouldArrowKeyScroll() {
 				m.scroll(1)
 			} else {
+				if m.historyIdx == len(m.inputHistory) && m.input.moveVisual(m.inputRenderWidth(), 1) {
+					return m, m.refreshAtMatches()
+				}
 				return m, m.navigateInputHistory(1)
 			}
 		case msg.Text != "":
@@ -573,6 +612,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.PasteMsg:
+		if m.search != nil {
+			m.search.query += normalizeInputText(ansi.Strip(msg.Content))
+			m.findMatches()
+			return m, nil
+		}
+		if m.panel != nil || m.humanPrompt != nil || m.approval != nil {
+			return m, nil
+		}
 		if m.humanText != nil {
 			m.humanText.input.InsertPaste(msg.Content)
 			m.rebuild()
@@ -590,6 +637,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.insertPastedText(msg.Content)
 
 	case pastedImagesResolvedMsg:
+		if m.panel != nil || m.hasBlockingPrompt() {
+			return m, nil
+		}
 		if !msg.handled {
 			return m, m.insertPastedText(msg.content)
 		}
@@ -608,11 +658,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case slashCommandsLoadedMsg:
 		m.slashCommands = normalizeSlashCommands(msg.commands)
+		if m.hasBlockingPrompt() || m.panel != nil {
+			return m, nil
+		}
 		m.updateSlashMatches()
 		m.rebuild()
 		return m, nil
 
 	case atFilesLoadedMsg:
+		if m.hasBlockingPrompt() || m.panel != nil {
+			return m, nil
+		}
 		m.applyAtMatches(msg)
 		m.rebuild()
 		return m, nil
@@ -645,6 +701,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case clipboardImagesMsg:
+		if m.panel != nil || m.hasBlockingPrompt() {
+			return m, nil
+		}
 		if msg.err != nil {
 			m.status = "image paste failed: " + msg.err.Error()
 			return m, nil
@@ -677,6 +736,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseWheelMsg:
+		if m.approval != nil && m.approval.expanded {
+			if msg.Button == tea.MouseWheelUp {
+				return m.handleApprovalKey(tea.KeyPressMsg{Code: tea.KeyUp})
+			}
+			if msg.Button == tea.MouseWheelDown {
+				return m.handleApprovalKey(tea.KeyPressMsg{Code: tea.KeyDown})
+			}
+		}
 		switch msg.Button {
 		case tea.MouseWheelUp:
 			m.scroll(-1)
@@ -715,9 +782,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.scroll(m.autoScroll)
-			edge := m.yOffset
+			edge := m.viewOffset()
 			if m.autoScroll > 0 {
-				edge = m.yOffset + m.vpHeight() - 1
+				edge = m.viewOffset() + m.vpHeight() - 1
 			}
 			m.selEnd = m.cellAt(edge, m.dragCol)
 			return m, m.autoScrollTick()
@@ -812,6 +879,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case RequestToolApprovalMsg:
+		m.clearSelection()
 		m.overlayModel.openApproval(pendingApproval{request: msg.Request, respond: msg.Respond})
 		m.clearCompletions()
 		m.follow = true
@@ -829,6 +897,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if selected < 0 && len(req.Options) > 0 {
 			selected = 0
 		}
+		m.clearSelection()
 		m.overlayModel.openHumanPrompt(pendingHumanPrompt{request: req, respond: msg.Respond, selected: selected})
 		m.clearCompletions()
 		m.follow = true
@@ -846,6 +915,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if req.Default != "" {
 			input.Insert(req.Default)
 		}
+		m.clearSelection()
 		m.overlayModel.openHumanText(pendingHumanText{request: req, respond: msg.Respond, input: input})
 		m.clearCompletions()
 		m.follow = true
@@ -928,6 +998,7 @@ func (m Model) applyHostUpdate(update Update) (tea.Model, tea.Cmd) {
 		return m, nil
 	case ClosePanelUpdate:
 		if m.overlayModel.closePanel(update.ID) {
+			m.clearSelection()
 			m.rebuild()
 		}
 		return m, nil
@@ -1258,10 +1329,12 @@ func (m Model) View() tea.View {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	_, cursorRow, caretX := m.input.RenderSpelling(m.inputRenderWidth(), m.inputRows(), m.spellingIssues)
-	if m.hasBlockingPrompt() {
+	if m.search != nil {
+		caretX, cursorRow = min(m.width-1, 2+ansi.StringWidth(m.search.query)), 0
+	} else if m.hasBlockingPrompt() {
 		caretX, cursorRow = 0, 0
 	}
-	v.Cursor = tea.NewCursor(caretX, m.vpHeight()+m.approvalPanelHeight()+m.humanPromptPanelHeight()+m.completionPanelHeight()+m.todoPanelHeight()+3+cursorRow)
+	v.Cursor = tea.NewCursor(caretX, m.vpHeight()+m.approvalPanelHeight()+m.humanPromptPanelHeight()+m.completionPanelHeight()+m.todoPanelHeight()+m.queuedPanelHeight()+3+cursorRow)
 	return v
 }
 
@@ -1315,7 +1388,7 @@ func (m *Model) minViewportRows() int {
 }
 
 func (m *Model) hasBlockingPrompt() bool {
-	return m.approval != nil || m.humanPrompt != nil || m.humanText != nil
+	return m.search != nil || m.approval != nil || m.humanPrompt != nil || m.humanText != nil
 }
 func (m *Model) maxOffset() int {
 	if m.panel != nil {
@@ -1369,11 +1442,30 @@ func (m *Model) jumpToBottom() {
 func (m *Model) rebuild() {
 	m.lines, m.gutters, m.copyBlocks, m.headers = m.buildTranscript()
 	m.panelLines = m.buildPanelLines()
+	if m.search != nil && !m.search.history {
+		selected := -1
+		if s := m.search; len(s.matches) > 0 {
+			selected = s.matches[s.index]
+		}
+		m.findMatches()
+		if selected >= 0 {
+			for i, li := range m.search.matches {
+				if li == selected {
+					m.search.index = i
+					m.showMatch()
+					break
+				}
+			}
+		}
+	}
 	m.clampSelection()
 	m.clampScroll()
 }
 
 func (m *Model) gutterAt(li int) int {
+	if m.panel != nil {
+		return 0
+	}
 	if li >= 0 && li < len(m.gutters) {
 		return m.gutters[li]
 	}
@@ -1399,6 +1491,15 @@ func (m *Model) buildTranscript() ([]string, []int, []string, map[int]int) {
 	var lines []string
 	var gutters []int
 	var copyBlocks []string
+	m.wrapSpaces = make(map[int]string)
+	addLine := func(line RenderedLine) {
+		if line.SoftWrap {
+			m.wrapSpaces[len(lines)] = line.WrapSpace
+		}
+		lines = append(lines, line.Text)
+		gutters = append(gutters, line.Gutter)
+		copyBlocks = append(copyBlocks, line.CopyBlock)
+	}
 	headers := map[int]int{}
 	addGap := func() {
 		for range m.blockGap {
@@ -1430,9 +1531,7 @@ func (m *Model) buildTranscript() ([]string, []int, []string, map[int]int) {
 				if offset == 0 {
 					headers[startLine] = idx
 				}
-				lines = append(lines, line.Text)
-				gutters = append(gutters, line.Gutter)
-				copyBlocks = append(copyBlocks, line.CopyBlock)
+				addLine(line)
 			}
 			idx += groupLen
 			if idx < len(m.entries) {
@@ -1449,9 +1548,7 @@ func (m *Model) buildTranscript() ([]string, []int, []string, map[int]int) {
 			if (hasThinking || hasTool) && !tool.Call.NoCollapse && (offset == 0 || expanded) {
 				headers[startLine+offset] = idx
 			}
-			lines = append(lines, line.Text)
-			gutters = append(gutters, line.Gutter)
-			copyBlocks = append(copyBlocks, line.CopyBlock)
+			addLine(line)
 		}
 		idx++
 		if idx < len(m.entries) {
@@ -1467,9 +1564,7 @@ func (m *Model) buildTranscript() ([]string, []int, []string, map[int]int) {
 			Text:   string(m.streamRunes[:m.streamIdx]),
 		}.Render(ctx)
 		for _, line := range block.Lines {
-			lines = append(lines, line.Text)
-			gutters = append(gutters, line.Gutter)
-			copyBlocks = append(copyBlocks, line.CopyBlock)
+			addLine(line)
 		}
 		lines, gutters = append(lines, "  "+dimStyle.Render("┄ streaming…")), append(gutters, 2)
 		copyBlocks = append(copyBlocks, "")
@@ -1813,7 +1908,9 @@ func (m *Model) render() string {
 		li := offset + i
 		if li < len(sourceLines) {
 			line := sourceLines[li]
-			if m.panel == nil {
+			if s := m.search; s != nil && !s.history && len(s.matches) > 0 && li == s.matches[s.index] {
+				line = selStyle.Render(ansi.Strip(line))
+			} else if m.hasSelection() {
 				line = m.highlightLine(li)
 			}
 			window = append(window, fitLine(line, m.width))
@@ -1824,7 +1921,13 @@ func (m *Model) render() string {
 	view := strings.Join(window, "\n")
 
 	inputLines, _, _ := m.input.RenderSpelling(m.inputRenderWidth(), m.inputRows(), m.spellingIssues)
-	if m.approval != nil {
+	if m.search != nil {
+		q := m.search.query
+		if w := ansi.StringWidth(q); w > m.width-3 {
+			q = ansi.TruncateLeft(q, w-m.width+3, "")
+		}
+		inputLines = []string{"/ " + q}
+	} else if m.approval != nil {
 		inputLines = []string{fitLine(dimStyle.Render(" approval pending "), m.inputRenderWidth())}
 	} else if m.panel != nil {
 		inputLines = []string{fitLine(dimStyle.Render(" panel open "), m.inputRenderWidth())}
@@ -1855,6 +1958,27 @@ func (m *Model) render() string {
 	status := m.statusLine(inner)
 	footer := fitLine(dimStyle.Render(m.footer+" "), m.width)
 
+	if m.search != nil {
+		status = fitLine(ansi.Truncate(m.searchStatus(), m.width, "…"), m.width)
+		footer = fitLine(dimStyle.Render("↑/↓ matches · Enter select · Esc cancel"), m.width)
+	} else if m.approval != nil && m.approval.request.Detail != "" {
+		hint := "Ctrl+O expand details"
+		if m.approval.expanded {
+			hint = "↑/↓ PgUp/PgDn scroll · Ctrl+O collapse"
+		}
+		footer = fitLine(dimStyle.Render(hint), m.width)
+	} else if !m.hasBlockingPrompt() && m.panel == nil && !m.busy && !m.streaming && !m.showJumpPanel() && runStatusAllowsHint(m.status) {
+		hint := "Ctrl+R history · Ctrl+F find · Ctrl+Y copy code"
+		if m.input.Value != "" {
+			hint = "Ctrl+J newline · Ctrl+U/K cut · Ctrl+C clear"
+		}
+		if len(m.slashMatches) > 0 || len(m.atMatches) > 0 {
+			hint = "↑/↓ select · Tab complete · Esc dismiss"
+		}
+		if ansi.StringWidth(inner)+5+ansi.StringWidth(hint) <= m.width {
+			status = m.statusLine(inner + "  ·  " + hint)
+		}
+	}
 	parts := []string{view}
 	if panel := m.approvalPanelLines(); len(panel) > 0 {
 		parts = append(parts, panel...)
@@ -2304,7 +2428,7 @@ func (m *Model) appendInputHistory(line string) tea.Cmd {
 	m.inputHistory = append(m.inputHistory, line)
 	m.inputHistory = trimInputHistory(m.inputHistory)
 	m.historyIdx = len(m.inputHistory)
-	m.historyHold = ""
+	m.historyHold = InputBlock{}
 	return m.emitIntent(InputHistoryChangedIntent{History: append([]string(nil), m.inputHistory...)})
 }
 
@@ -2313,23 +2437,22 @@ func (m *Model) navigateInputHistory(delta int) tea.Cmd {
 		return nil
 	}
 	if m.historyIdx == len(m.inputHistory) {
-		m.historyHold = m.input.ExpandedValue()
+		m.historyHold = m.input
 	}
 	next := clamp(m.historyIdx+delta, 0, len(m.inputHistory))
 	m.historyIdx = next
 	if m.historyIdx == len(m.inputHistory) {
-		m.input.Value = m.historyHold
+		m.input = m.historyHold
 	} else {
-		m.input.Value = m.inputHistory[m.historyIdx]
-		m.input.Pastes = nil
+		m.input = InputBlock{Value: m.inputHistory[m.historyIdx]}
+		m.input.MoveEnd()
 	}
-	m.input.Cursor = m.input.Len()
 	return m.refreshCompletions()
 }
 
 func (m *Model) clearHistorySelection() {
 	m.historyIdx = len(m.inputHistory)
-	m.historyHold = ""
+	m.historyHold = InputBlock{}
 }
 
 func (m *Model) inputHistoryHint() string {
@@ -2396,6 +2519,13 @@ func (m *Model) approvalPanelLines() []string {
 	width := max(1, m.width)
 	innerWidth := max(1, width-2)
 	req := m.approval.request
+	if a := m.approval; a.expanded && len(a.rows) > 0 && m.approvalPanelBudget() >= 5 {
+		end := min(len(a.rows), a.offset+m.approvalPageSize())
+		body := []string{fmt.Sprintf("Approval · %s · %d-%d/%d", req.ToolName, a.offset+1, end, len(a.rows))}
+		body = append(body, a.rows[a.offset:end]...)
+		body = append(body, ApprovalBlock{Request: req}.ActionsLine())
+		return CardBlock{Lines: body, BorderStyle: approvalBorderStyle}.RenderWidth(width)
+	}
 	title := strings.TrimSpace(req.Summary)
 	if title == "" {
 		title = "Tool approval"
@@ -2406,7 +2536,7 @@ func (m *Model) approvalPanelLines() []string {
 
 	var body []string
 	body = append(body, botStyle.Render("Approval required")+" "+dimStyle.Render("for "+toolDisplayName(req.ToolName)))
-	detail := strings.TrimSpace(req.Detail)
+	detail := strings.TrimSpace(ansi.Strip(req.Detail))
 	if detail != "" {
 		body = append(body, dimStyle.Render(toolDisplayName(req.ToolName)+" command:"))
 		body = append(body, approvalDetailLines(detail, innerWidth-2, m.maxApprovalDetailLines())...)
@@ -2622,7 +2752,7 @@ func compactApprovalPanelLines(req ToolApprovalRequest, width int, budget int) [
 		botStyle.Render("Approval required") + " " + dimStyle.Render("for "+toolDisplayName(req.ToolName)),
 	}
 	actions := ApprovalBlock{Request: req}.ActionsLine()
-	detail := strings.TrimSpace(req.Detail)
+	detail := strings.TrimSpace(ansi.Strip(req.Detail))
 	if bodyCap >= 3 && detail != "" {
 		body = append(body, dimStyle.Render(ansi.Truncate(detail, max(1, width-4), "…")))
 	}
@@ -2640,7 +2770,6 @@ func compactApprovalPanelLines(req ToolApprovalRequest, width int, budget int) [
 
 func limitedWrappedLines(text string, width int, limit int) []string {
 	width = max(1, width)
-	limit = max(1, limit)
 	var out []string
 	for _, raw := range strings.Split(text, "\n") {
 		wrapped := ansi.Wrap(raw, width, "")
@@ -2648,12 +2777,12 @@ func limitedWrappedLines(text string, width int, limit int) []string {
 			wrapped = "\n"
 		}
 		for _, line := range strings.Split(strings.TrimSuffix(wrapped, "\n"), "\n") {
+			if limit > 0 && len(out) == limit {
+				out[limit-1] = ansi.Truncate(out[limit-1], width+1, "") + "…"
+				return out
+			}
 			out = append(out, "  "+line)
 		}
-	}
-	if len(out) > limit {
-		out = out[:limit]
-		out[len(out)-1] = ansi.Truncate(out[len(out)-1], width+2, "…")
 	}
 	return out
 }
@@ -2833,6 +2962,7 @@ func panelShortcutForKey(shortcuts []PanelShortcut, msg tea.KeyPressMsg) (PanelS
 }
 
 func (m *Model) closePanel() {
+	m.clearSelection()
 	m.overlayModel.closePanel("")
 }
 
@@ -2852,11 +2982,43 @@ func (m *Model) ensurePanelSelectionVisible() {
 	m.panelOffset = clamp(m.panelOffset, 0, m.maxOffset())
 }
 
+func (m *Model) approvalPageSize() int { return max(1, m.approvalPanelBudget()-4) }
+
+func (m *Model) wrapApproval() {
+	a := m.approval
+	a.rows = limitedWrappedLines(ansi.Strip(a.request.Detail), max(1, m.width-6), 0)
+	a.offset = clamp(a.offset, 0, max(0, len(a.rows)-m.approvalPageSize()))
+}
+
 func (m Model) handleApprovalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if isCtrlCKey(msg) {
-		return m, tea.Quit
+	a := m.approval
+	if msg.String() == "ctrl+o" && a.request.Detail != "" {
+		a.expanded = !a.expanded
+		if a.expanded {
+			m.wrapApproval()
+		}
+		m.clampScroll()
+		return m, nil
 	}
-	if isEscKey(msg) {
+	if a.expanded {
+		page := m.approvalPageSize()
+		switch msg.Code {
+		case tea.KeyUp:
+			a.offset--
+		case tea.KeyDown:
+			a.offset++
+		case tea.KeyPgUp:
+			a.offset -= page
+		case tea.KeyPgDown:
+			a.offset += page
+		case tea.KeyHome:
+			a.offset = 0
+		case tea.KeyEnd:
+			a.offset = len(a.rows)
+		}
+		a.offset = clamp(a.offset, 0, max(0, len(a.rows)-page))
+	}
+	if isCtrlCKey(msg) || isEscKey(msg) {
 		return m.resolveApproval(ToolApprovalDeny)
 	}
 	switch msg.String() {
@@ -2943,7 +3105,7 @@ func (m Model) handleHumanTextKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.resolveHumanText(value)
 	case msg.Code == tea.KeyLeft, msg.String() == "ctrl+b":
 		m.humanText.input.MoveLeft()
-	case msg.Code == tea.KeyRight, msg.String() == "ctrl+f":
+	case msg.Code == tea.KeyRight:
 		m.humanText.input.MoveRight()
 	case msg.Code == tea.KeyHome, msg.String() == "ctrl+a":
 		m.humanText.input.MoveHome()

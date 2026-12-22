@@ -6,6 +6,9 @@ type RenderedLine struct {
 	// block. When the user selects the whole block, copy uses this text
 	// instead of terminal-only decoration such as table borders.
 	CopyBlock string
+	// SoftWrap marks a continuation of the previous logical line.
+	SoftWrap  bool
+	WrapSpace string
 	Gutter    int
 }
 

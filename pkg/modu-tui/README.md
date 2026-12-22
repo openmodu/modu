@@ -49,12 +49,16 @@ artifact-loading queries.
 
 ### Input and host intents
 
-- Input grows from one to five rows and keeps up to 100 history entries. Up/Down traverses history without discarding the current draft.
+- Input grows from one to five rows and keeps up to 100 history entries. Up/Down moves between visual rows first, then traverses history. Returning to the draft restores attachments, collapsed pastes and the cursor.
+- Ctrl+J inserts a newline. Ctrl+U/K delete to the start/end of the logical line. Ctrl or Alt with Left/Right moves by word.
+- Ctrl+R searches input history. Ctrl+F searches rendered transcript text across soft wraps. Up/Down cycles through matching rows, Enter accepts the current match and Esc restores the original view. Accepting a history match edits it without submitting.
+- Ctrl+Y copies the last completed assistant code block from its source. Drag selection uses the visible panel or transcript. Soft wraps in text and Markdown are joined on copy while explicit line breaks are preserved.
+- During tool approval, Ctrl+O expands request details. Arrows, Page Up/Down, Home/End and the mouse wheel scroll the request. Pasting into an approval or choice panel leaves the composer untouched.
 - `SubmitIntent` contains text plus referenced `ImageAttachment` values with `SubmitKindPrompt`, `SubmitKindFollowUp`, or `SubmitKindSteer`.
 - When idle, Enter emits `SubmitKindPrompt`. While the host is busy, Enter parks the message in the model's own pending queue instead of emitting anything: it renders in a region above the input, Backspace on an empty input takes the newest one back with its pastes and attachments, and Esc while interrupting discards the queue. Each `SetBusyUpdate{Busy: false}` releases the oldest queued message as `SubmitKindFollowUp` and only then appends it to the transcript, so nothing appears above output that predates it. Slash commands bypass the queue and dispatch immediately. Shift+Enter inserts a newline.
 - Optional `Services.CheckSpelling` results decorate misspelled input ranges with a red curly underline. With the cursor on an issue, Tab calls `Services.SuggestSpelling`; slash-command and `@` file completion take precedence. Up/Down selects a candidate, Enter replaces the word, and Esc closes the popup. The host owns dictionary policy and performs both callbacks through Bubble Tea commands rather than during rendering.
 - Ctrl+V calls `Services.ReadClipboardImages` asynchronously. `Services.ResolvePastedImages` lets the host turn pasted or dragged file paths into attachments. The input renders `[Image #N]` tokens; Backspace/Delete removes the referenced attachment before submission.
-- `InterruptIntent` reports Esc while the model is busy or streaming. Ctrl+C remains the quit path.
+- `InterruptIntent` reports Esc or Ctrl+C in the busy composer. Both drop queued messages. When idle, Ctrl+C clears a draft (including images) before it can quit.
 - `Options.SlashCommands` or `Services.SlashCommands` supplies command suggestions. Tab completes a visible slash/file suggestion and never submits; Enter emits `SlashCommandIntent`.
 - `Options.InputHistory` seeds history; `InputHistoryChangedIntent` lets the host persist the normalized list.
 

@@ -90,7 +90,7 @@ func (p *moduTUIPrompter) ApproveTool(toolName, toolCallID string, args map[stri
 		ID:       toolCallID,
 		ToolName: toolName,
 		Summary:  "approval required: " + toolName,
-		Detail:   toolInputFromArgs(toolName, args),
+		Detail:   approvalDetail(toolName, args),
 	})
 	if errors.Is(err, modutui.ErrClientUnavailable) {
 		return types.ToolApprovalDeny, nil
@@ -99,6 +99,26 @@ func (p *moduTUIPrompter) ApproveTool(toolName, toolCallID string, args map[stri
 		return types.ToolApprovalDeny, err
 	}
 	return toolApprovalDecisionToTypes(decision), nil
+}
+
+// Preview only the proposed arguments. No file access is needed before approval.
+func approvalDetail(tool string, args map[string]any) string {
+	summary := toolInputFromArgs(tool, args)
+	switch strings.ToLower(tool) {
+	case "edit":
+		before, okBefore := firstStringValue(args, "old_text", "old_string")
+		after, okAfter := firstStringValue(args, "new_text", "new_string")
+		if okBefore && okAfter {
+			return summary + "\n- " + strings.ReplaceAll(before, "\n", "\n- ") + "\n+ " + strings.ReplaceAll(after, "\n", "\n+ ")
+		}
+		return formatJSON(args)
+	case "write":
+		if content, ok := mapStringValue(args, "content"); ok {
+			return summary + "\n" + content
+		}
+		return formatJSON(args)
+	}
+	return summary
 }
 
 // askOtherLabel is the always-present escape hatch appended to every
