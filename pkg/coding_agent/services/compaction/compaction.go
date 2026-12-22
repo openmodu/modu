@@ -63,16 +63,32 @@ const (
 	preservedUserMessageTruncated     = "\n\n...[truncated for compaction budget]"
 )
 
-// WouldCompact reports whether Compact would reduce this message slice.
-func WouldCompact(messages []types.AgentMessage, preserveRecent int) bool {
-	if len(messages) == 0 {
-		return false
-	}
-	preserve := preserveRecent
+// compactBoundary keeps a tool call and its result batch on the same side
+// of the split. Re-summarizing only the previous summary wastes a request
+// and invalidates the conversation prefix without removing any history.
+func compactBoundary(messages []types.AgentMessage, preserve int) int {
 	if preserve <= 0 {
 		preserve = 4
 	}
-	return len(messages) > preserve
+	cut := len(messages) - preserve
+	for cut > 0 {
+		switch messages[cut].(type) {
+		case types.ToolResultMessage, *types.ToolResultMessage:
+			cut--
+			continue
+		}
+		break
+	}
+	if cut == 1 {
+		if _, ok := extractPreviousSummaryText(messages[0]); ok {
+			return 0
+		}
+	}
+	return max(0, cut)
+}
+
+func WouldCompact(messages []types.AgentMessage, preserveRecent int) bool {
+	return compactBoundary(messages, preserveRecent) > 0
 }
 
 // ExtractFileOperations inspects messages to find which files were read or modified
@@ -178,7 +194,8 @@ func Compact(ctx context.Context, messages []types.AgentMessage, opts Options) (
 		return &Result{Messages: messages}, nil
 	}
 
-	if !WouldCompact(messages, opts.PreserveRecent) {
+	cut := compactBoundary(messages, opts.PreserveRecent)
+	if cut == 0 {
 		return &Result{
 			Messages:      messages,
 			OriginalCount: len(messages),
@@ -186,14 +203,7 @@ func Compact(ctx context.Context, messages []types.AgentMessage, opts Options) (
 		}, nil
 	}
 
-	preserve := opts.PreserveRecent
-	if preserve <= 0 {
-		preserve = 4
-	}
-
-	// Split messages into those to compact and those to preserve
-	toCompact := messages[:len(messages)-preserve]
-	toPreserve := messages[len(messages)-preserve:]
+	toCompact, toPreserve := messages[:cut], messages[cut:]
 	priorSummary, summaryFreeMessages := flattenPreviousSummaries(toCompact)
 	preservedUserMessages := recentUserMessagesWithinBudget(summaryFreeMessages, opts.PreserveUserMessagesTokens)
 

@@ -219,7 +219,7 @@ func TestBuilderAppendsAndIncludesMemory(t *testing.T) {
 
 func TestBuilderTruncatesOversizedMemory(t *testing.T) {
 	prompt := NewBuilder(t.TempDir()).
-		SetMemoryProvider(stubMemory(strings.Repeat("m", maxMemoryContextBytes+1024))).
+		SetMemoryProvider(stubMemory(strings.Repeat("m", MaxMemoryContextBytes+1024))).
 		Build()
 
 	if !strings.Contains(prompt, "...[truncated for context budget] (memory context)") {
@@ -240,5 +240,18 @@ func TestBuilderAppendsModeBlocks(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "isolated git worktree at: /tmp/wt") {
 		t.Fatalf("expected worktree block, got:\n%s", prompt)
+	}
+}
+
+func TestPromptSharesSkillsAcrossWorkingDirectories(t *testing.T) {
+	build := func(dir string) string { return NewBuilder(dir).SetSkillsPrompt("SHARED SKILLS").Build() }
+	a, b := t.TempDir(), t.TempDir()
+	prompt := build(a)
+	if build(a) != prompt {
+		t.Fatal("unchanged inputs changed prompt")
+	}
+	prefix, _, ok := strings.Cut(prompt, a)
+	if !ok || !strings.Contains(prefix, "SHARED SKILLS") || !strings.HasPrefix(build(b), prefix) {
+		t.Fatal("working directory breaks the shared skills prefix")
 	}
 }

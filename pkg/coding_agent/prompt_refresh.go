@@ -31,9 +31,11 @@ func (s *engine) applyMemoryProvider() {
 		return
 	}
 	if memoryFeatureEnabled(s.config) && s.memoryStore != nil {
-		s.promptBuilder.SetMemoryProvider(s.memoryStore)
+		snapshot := s.memoryPrefix.refresh(s.memoryStore.GetMemoryContext(), s.agent.GetState().Messages)
+		s.promptBuilder.SetMemoryProvider(snapshot)
 		return
 	}
+	s.memoryPrefix.refresh("", nil)
 	s.promptBuilder.SetMemoryProvider(nil)
 }
 

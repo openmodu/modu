@@ -467,3 +467,22 @@ func TestMarkInitialContextSuppressesInjection(t *testing.T) {
 		t.Fatalf("initial context should be suppressed, got %d injections", len(host.nested))
 	}
 }
+
+func TestCompactionAfterSessionSwitch(t *testing.T) {
+	m, ag := newManager(t, &mockHost{}, summaryStreamFn())
+	original := m.deps.SessionManager
+	other, err := session.NewManager(t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetSessionManager(other)
+	m.SetModel(testModel(10000))
+	m.SetPolicy(Policy{PreserveRecent: 1})
+	ag.ReplaceMessages([]types.AgentMessage{userMsg("one"), userMsg("two"), userMsg("three")})
+	if changed, err := m.CompactIfNeeded(context.Background()); err != nil || !changed {
+		t.Fatalf("compact: %v, %v", changed, err)
+	}
+	if item, ok := other.GetEntry(other.LastID()); !ok || item.Type != session.EntryTypeCompaction || original.LastID() != "" {
+		t.Fatal("compaction was not saved to active branch")
+	}
+}

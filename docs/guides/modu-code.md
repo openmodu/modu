@@ -383,6 +383,7 @@ token = "123456:bot-token"
 | `/compact` | 手动触发上下文压缩 |
 | `/memory [status\|organize]` | 查看 memory 自动整理状态，或强制生成摘要 |
 | `/tokens` | 查看 token 用量 |
+| `/cache` | 查看输入缓存命中率、未命中用量和最近 8 次请求的前缀变化 |
 | `/worktree` | 查看 worktree 状态、diff、列表和 cleanup |
 | `/retry` | 重试上一条失败的 prompt |
 | `/steer <msg>` / `/s <msg>` | steer 当前 turn，在下一个工具边界按新消息继续 |
@@ -422,6 +423,19 @@ token = "123456:bot-token"
 命令列表随启用的扩展变化，以 `/help` 或 `/` 选择器实际显示为准。
 
 ---
+
+## 排查缓存命中率
+
+输入 `/cache` 查看本地统计，命令不会调用模型。先比较 `Overall`（与页脚口径一致）、`After first`（排除第一条有输入用量的请求）和 `Latest`（最近一次）。如果排除首轮后明显升高，可先关注首轮输入的大小。命中率按输入 token 加权，分母包括缓存读取、普通输入和单独上报的缓存写入。
+
+统计范围为当前保留的助手消息，压缩或切换分支会改变范围。压缩次数独立统计当前分支。最近 8 次请求会标出系统提示、工具定义、模型或服务商的变化。旧记录可能显示 `prefix unknown`。这些变化只能用作排查线索，零读取也可能来自服务商未返回缓存明细。
+
+### 缓存行为与配置
+
+- 记忆只在原内容末尾追加新行时，可以作为背景信息插入后续请求。插入内容不会写为用户消息。改写、删除、超出记忆预算、压缩和会话切换会重新构建记忆。工具调用与结果保持在压缩边界的同一侧。
+- 同一请求内，`bash`、`read`、`grep`、`find`、`ls` 各自完全相同且至少 4 KiB 的输出只发送第一份全文，后续结果保留调用 ID 并引用它。前台 Bash 保存原文成功时，预览最多保留末尾 16 KiB、2000 行。需要完整内容时使用 `read_tool_result`，提供 `call_id`、从 1 开始的 `offset` 和行数 `limit`。
+- DeepSeek 兼容接口支持读取 `prompt_cache_hit_tokens`。OpenAI 官方地址的 Chat 和 Responses 请求会根据模型和系统提示开头生成稳定的 `prompt_cache_key`。其他兼容网关默认不发送此字段，可在对应提供商的 `extraBody` 中显式指定。
+- 可在全局 `~/.modu/config.toml` 的 `[settings]` 下设置 `cacheRetention`，重启生效。留空沿用服务端默认值。仅在模型支持时选择 OpenAI 的 `"in_memory"` 或 `"24h"`。原生 Anthropic 适配器支持 `"5m"` 或 `"1h"`，通过 OpenAI 兼容接口调用 Claude 时仍使用网关设置。项目配置不能覆盖全局保留时长。
 
 ## 状态说明
 

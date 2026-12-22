@@ -16,6 +16,21 @@ High-priority gaps identified before this round:
 
 ## Completed In This Round
 
+- 2026-12-22: made append-only memory updates request-local and replayed
+  compaction replacements on branch switches. Regression cases reproduced
+  split tool calls, lost DeepSeek cache counts and missing retention settings
+  after config saves. Added native routing and opt-in retention, output
+  deduplication and recoverable Bash previews. Relevant package suites,
+  focused race tests and vet passed. Live provider reuse remains unmeasured.
+
+- 2026-12-22: added `/cache` diagnostics for retained replies. The original
+  command test failed on missing registration. A cross-directory regression
+  showed that cwd preceded shared skills, so environment data now follows
+  skills and workflow guidance. The footer includes cache writes in total
+  input. Tests cover prefix stability, changes, session resume and old replies.
+  Focused race checks, package tests, vet and a three-request offline Go
+  smoke passed. Provider hit-rate changes still require live measurement.
+
 - 2026-11-14: moved project memory to `<cwd>/.modu/memory/`, creating it only
   on project writes. Missing roots list/search as empty; global-only organization
   keeps its state in global memory. Session startup and cross-directory resume

@@ -82,6 +82,13 @@ func New(deps Deps) *Manager {
 	}
 }
 
+// SetSessionManager directs future compaction records to the active session.
+func (m *Manager) SetSessionManager(sm *session.Manager) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.deps.SessionManager = sm
+}
+
 // SetModel updates the model used for window sizing and compaction.
 func (m *Manager) SetModel(model *types.Model) {
 	m.mu.Lock()
@@ -204,6 +211,7 @@ func (m *Manager) CompactIfNeeded(ctx context.Context) (bool, error) {
 	preserve := m.policy.PreserveRecent
 	preserveUserMessagesTokens := m.policy.PreserveUserMessagesTokens
 	tokensBefore := m.totalTokens
+	manager := m.deps.SessionManager
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
@@ -237,7 +245,7 @@ func (m *Manager) CompactIfNeeded(ctx context.Context) (bool, error) {
 	m.totalTokens = 0
 	m.mu.Unlock()
 
-	_ = m.deps.SessionManager.Append(session.NewEntry(session.EntryTypeCompaction, "", session.CompactionData{
+	_ = manager.Append(session.NewEntry(session.EntryTypeCompaction, "", session.CompactionData{
 		Summary:               result.Summary,
 		TokensBefore:          tokensBefore,
 		OriginalCount:         result.OriginalCount,

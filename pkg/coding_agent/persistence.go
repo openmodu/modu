@@ -35,8 +35,19 @@ func (s *engine) SaveMessages() error {
 // RestoreMessages loads a previously saved message snapshot from JSONL.
 // Returns (number_of_messages, error).
 func (s *engine) RestoreMessages() (int, error) {
+	msgs := messagesForPath(s.sessionTree.GetCurrentPath())
+	if len(msgs) == 0 {
+		return s.migrateOldMessagesJSON()
+	}
+	s.agent.ReplaceMessages(msgs)
+	s.restoreTokenUsageFromMessages(msgs)
+	s.lastSavedIndex = len(msgs)
+	return len(msgs), nil
+}
+
+func messagesForPath(path []session.SessionEntry) []types.AgentMessage {
 	var msgs []types.AgentMessage
-	for _, entry := range s.sessionTree.GetCurrentPath() {
+	for _, entry := range path {
 		if entry.Type == session.EntryTypeBranchSummary {
 			if msg, ok := branchSummaryMessageFromSessionData(entry.Data); ok {
 				msgs = append(msgs, msg)
@@ -58,13 +69,7 @@ func (s *engine) RestoreMessages() (int, error) {
 		}
 	}
 
-	if len(msgs) == 0 {
-		return s.migrateOldMessagesJSON()
-	}
-	s.agent.ReplaceMessages(msgs)
-	s.restoreTokenUsageFromMessages(msgs)
-	s.lastSavedIndex = len(msgs)
-	return len(msgs), nil
+	return msgs
 }
 
 func (s *engine) restoreTokenUsageFromMessages(msgs []types.AgentMessage) {
@@ -178,6 +183,7 @@ func (s *engine) ClearSavedMessages() error {
 func (s *engine) ClearConversation() error {
 	s.ClearSideThread()
 	s.agent.Reset()
+	s.resetMemoryPrefix()
 	s.ctxMgr.ResetUsage()
 	if s.rewindRecorder != nil {
 		s.rewindRecorder.Reset()

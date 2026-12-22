@@ -34,7 +34,8 @@ func (s *engine) BeginSideThread() error {
 
 	s.refreshDynamicSystemPrompt()
 	state := s.agent.GetState()
-	messages := append([]types.AgentMessage(nil), state.Messages...)
+	active, _ := s.memoryPrefix.inject(context.Background(), state.Messages)
+	messages := append([]types.AgentMessage(nil), active...)
 	tools := append([]types.Tool(nil), state.Tools...)
 	var approveTool func(string, string, map[string]any) (types.ToolApprovalDecision, error)
 	if s.approvalManager != nil {

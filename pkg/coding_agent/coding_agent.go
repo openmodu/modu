@@ -104,6 +104,7 @@ type engine struct {
 	promptManager   *prompts.Manager
 	resources       *resource.Loader
 	memoryStore     *memory.Store
+	memoryPrefix    *memoryPrefix
 	subagentLoader  *subagent.Loader
 	cwd             string
 	agentDir        string
@@ -361,10 +362,12 @@ func NewCodingSession(opts CodingSessionOptions) (*CodingSession, error) {
 	}
 
 	// Create the underlying agent
+	prefix := &memoryPrefix{}
 	ag := agent.NewAgent(types.Config{
-		GetAPIKey:      getAPIKey,
-		CacheRetention: cfg.CacheRetention,
-		ApproveTool:    approvalMgr.Approve,
+		TransformContext: prefix.inject,
+		GetAPIKey:        getAPIKey,
+		CacheRetention:   cfg.CacheRetention,
+		ApproveTool:      approvalMgr.Approve,
 		InitialState: &types.State{
 			SystemPrompt:  systemPrompt,
 			Model:         opts.Model,
@@ -384,6 +387,7 @@ func NewCodingSession(opts CodingSessionOptions) (*CodingSession, error) {
 		promptManager:    promptMgr,
 		resources:        loader,
 		memoryStore:      memoryStore,
+		memoryPrefix:     prefix,
 		subagentLoader:   subagentLoader,
 		cwd:              opts.Cwd,
 		agentDir:         agentDir,
@@ -829,6 +833,7 @@ func (s *engine) Prompt(ctx context.Context, text string) error {
 			return err
 		}
 	}
+	s.refreshDynamicSystemPrompt()
 	s.recordPromptSnapshot()
 	s.beginRewindTurn(text)
 	defer s.finishRewindTurn()
@@ -838,10 +843,6 @@ func (s *engine) Prompt(ctx context.Context, text string) error {
 		Role:    types.RoleUser,
 		Content: text,
 	}))
-
-	// Hot-reload skills (and other dynamic context) so the agent sees any
-	// changes the user made on disk since the last turn.
-	s.refreshDynamicSystemPrompt()
 
 	err := s.agent.Prompt(ctx, text)
 	if err != nil {
@@ -875,6 +876,7 @@ func (s *engine) PromptWithImages(ctx context.Context, text string, images []typ
 			return err
 		}
 	}
+	s.refreshDynamicSystemPrompt()
 	s.recordPromptSnapshot()
 	s.beginRewindTurn(text)
 	defer s.finishRewindTurn()
@@ -884,7 +886,7 @@ func (s *engine) PromptWithImages(ctx context.Context, text string, images []typ
 		Role:    types.RoleUser,
 		Content: msg.Content,
 	}))
-	s.refreshDynamicSystemPrompt()
+
 	if err := s.agent.Prompt(ctx, msg); err != nil {
 		return err
 	}
@@ -942,6 +944,7 @@ func (s *engine) Continue(ctx context.Context) error {
 	if s == nil || s.agent == nil {
 		return fmt.Errorf("session is not initialized")
 	}
+	s.refreshDynamicSystemPrompt()
 	s.recordPromptSnapshot()
 	s.beginRewindTurn("continued turn")
 	defer s.finishRewindTurn()

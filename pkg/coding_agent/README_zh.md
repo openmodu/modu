@@ -81,6 +81,12 @@ err := session.PromptWithImages(context.Background(), "解释这张截图", []ty
 - Memory 达到配置阈值后会后台更新 bounded summary，原始记忆不变；`OrganizeMemory` 和 `/memory` 提供手动入口与状态。项目 memory 目录不存在时，整理状态保存在全局 memory 中，不创建项目目录。
 - Session IPC 通过一个 app-server 连接同机、同用户的在线与持久化会话；不提供持久化离线队列、广播、远程传输或抢占当前任务。
 
+## 提示词缓存诊断
+
+`GetCacheReport()` 比较当前保留且有输入用量的相邻回复，报告缓存读取、未命中输入（含缓存写入），以及系统提示、工具和模型变化。压缩次数按当前分支统计。提示词构建时将共享技能和工作流说明放在日期和工作目录之前，延长相同前缀。
+
+追加的记忆仅在请求中插入到已完成回复之后。改写、删除、压缩或切换会话会重建记忆快照。压缩保留完整工具调用链，避免单独重复总结旧摘要。切换会话时按压缩记录恢复上下文。前台 Bash 在保存原文后使用 16 KiB 尾部预览，可通过 `read_tool_result` 分页读取。全局 `[settings].cacheRetention` 可按服务商能力选配。
+
 ## 文档
 
 - [详细参考](../../docs/reference/coding-agent.md)：功能、工具、配置、运行时文件和请求流程。

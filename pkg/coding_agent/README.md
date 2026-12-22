@@ -88,6 +88,12 @@ Cross-process communication is opt-in through `CodingSessionOptions.EnableSessio
 - Memory above the configured threshold is summarized in the background without changing source notes; `OrganizeMemory` and `/memory` expose manual execution and status. When project storage is absent, organization state stays in global memory without creating project directories.
 - Session IPC reaches live and persisted sessions owned by the same local user through one app-server. It has no persistent offline queue, broadcast, remote transport, or preemption.
 
+## Prompt cache diagnostics
+
+`GetCacheReport()` compares adjacent retained replies with input usage. It reports cache reads, uncached input including cache writes, and observed changes to system instructions, tools and model. Compaction counts follow the active branch. The prompt builder places shared skills and workflow guidance before the date and working directory to extend the common prefix.
+
+Append-only memory updates travel as request-only context after the completed reply. Replacements, deletion, compaction and session changes rebuild the memory snapshot. Compaction retains whole tool exchanges, skips summarizing a lone prior summary and restores the saved replacement history on session switches. Foreground Bash uses a 16 KiB tail preview when the full output is saved for paging through `read_tool_result`. Global `[settings].cacheRetention` is optional and provider-specific.
+
 ## Documentation
 
 - [Detailed reference](../../docs/reference/coding-agent.md) — features, tools, configuration, runtime files, and request flow. This document is currently maintained in Chinese.

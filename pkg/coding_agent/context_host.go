@@ -31,6 +31,7 @@ func (s *engine) EmitCompactionStart() {
 }
 
 func (s *engine) EmitCompactionDone() {
+	s.resetMemoryPrefix()
 	s.emitSessionEvent(SessionEvent{Type: SessionEventCompactionDone})
 }
 

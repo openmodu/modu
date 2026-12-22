@@ -16,7 +16,7 @@ import (
 const (
 	maxContextFileBytes   = 12 * 1024
 	maxTotalContextBytes  = 48 * 1024
-	maxMemoryContextBytes = 16 * 1024
+	MaxMemoryContextBytes = 16 * 1024
 )
 
 // sectionSeparator joins every top-level section of the assembled prompt.
@@ -272,7 +272,19 @@ func (b *Builder) Build() string {
 		parts = append(parts, b.appendPrompts...)
 	}
 
-	// 4. Environment info
+	// Keep filesystem- and runtime-dependent sections after the stable prefix.
+	// 4. Skill descriptions (XML format per Agent Skills spec)
+	if b.skillsPrompt != "" {
+		parts = append(parts, b.skillsPrompt)
+	}
+
+	// 5. Tool-specific guidance. Tool schemas themselves stay in the provider's
+	// tools field so they are not duplicated in the system prompt.
+	if hasToolNamed(b.tools, "workflow") {
+		parts = append(parts, dynamicWorkflowPrompt)
+	}
+
+	// 6. Keep date and cwd after shared skills and tool guidance for prefix reuse.
 	envLines := []string{
 		"# Environment",
 		fmt.Sprintf("- Current date: %s", time.Now().Format("2006-01-02")),
@@ -290,24 +302,12 @@ func (b *Builder) Build() string {
 	}
 	parts = append(parts, strings.Join(envLines, "\n"))
 
-	// Keep filesystem- and runtime-dependent sections after the stable prefix.
-	// 5. Skill descriptions (XML format per Agent Skills spec)
-	if b.skillsPrompt != "" {
-		parts = append(parts, b.skillsPrompt)
-	}
-
-	// 6. Tool-specific guidance. Tool schemas themselves stay in the provider's
-	// tools field so they are not duplicated in the system prompt.
-	if hasToolNamed(b.tools, "workflow") {
-		parts = append(parts, dynamicWorkflowPrompt)
-	}
-
 	// 7. Memory Context
 	if b.memory != nil {
 		memCtx := b.memory.GetMemoryContext()
 		if memCtx != "" {
-			if len(memCtx) > maxMemoryContextBytes {
-				memCtx = truncateWithNotice(memCtx, maxMemoryContextBytes, "memory context")
+			if len(memCtx) > MaxMemoryContextBytes {
+				memCtx = truncateWithNotice(memCtx, MaxMemoryContextBytes, "memory context")
 			}
 			parts = append(parts, memCtx)
 		}

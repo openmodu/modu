@@ -160,15 +160,7 @@ func (s *CodingSession) NavigateTree(entryID string) error {
 		_, err := s.RestoreMessages()
 		return err
 	}
-	var msgs []types.AgentMessage
-	for _, entry := range path {
-		if entry.Type != session.EntryTypeMessage {
-			continue
-		}
-		if msg, ok := agentMessageFromSessionData(entry.Data); ok && msg != nil {
-			msgs = append(msgs, msg)
-		}
-	}
+	msgs := messagesForPath(path)
 	summary, err := compaction.GenerateBranchSummary(context.Background(), msgs, compaction.BranchSummaryOptions{})
 	if err != nil {
 		return err
@@ -481,16 +473,8 @@ func (s *CodingSession) SwitchSession(sessionFile string) error {
 
 func (s *CodingSession) switchSessionManager(newMgr *session.Manager) error {
 	s.ClearSideThread()
-	var messages []types.AgentMessage
 	newTree := session.NewTree(newMgr)
-	for _, entry := range newTree.GetCurrentPath() {
-		if entry.Type != session.EntryTypeMessage {
-			continue
-		}
-		if msg, ok := agentMessageFromSessionData(entry.Data); ok && msg != nil {
-			messages = append(messages, msg)
-		}
-	}
+	messages := messagesForPath(newTree.GetCurrentPath())
 	if s.sessionIPC != nil {
 		if err := s.sessionIPC.Rebind(newMgr.SessionID(), s.cwd); err != nil {
 			return fmt.Errorf("rebind session IPC: %w", err)
@@ -498,6 +482,8 @@ func (s *CodingSession) switchSessionManager(newMgr *session.Manager) error {
 	}
 
 	s.sessionManager = newMgr
+	s.ctxMgr.SetSessionManager(newMgr)
+	s.promptDigest = promptDigest{}
 	s.sessionTree = newTree
 	if s.rewindRecorder != nil {
 		s.rewindRecorder.Reset()
@@ -508,6 +494,8 @@ func (s *CodingSession) switchSessionManager(newMgr *session.Manager) error {
 	)
 	s.refreshToolsForCwd(s.cwd)
 	s.agent.ReplaceMessages(messages)
+	s.resetMemoryPrefix()
+	s.restoreTokenUsageFromMessages(messages)
 	s.lastSavedIndex = len(messages)
 	if s.extensions != nil {
 		s.extensions.EmitEvent(types.Event{Type: types.EventType("session_start"), Reason: "resume"})

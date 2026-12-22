@@ -162,3 +162,17 @@ func userMessageTextForTest(t *testing.T, msg types.UserMessage) string {
 	}
 	return text.Text
 }
+
+func TestCompactDoesNotSplitToolExchange(t *testing.T) {
+	msgs := []types.AgentMessage{types.UserMessage{Role: "user", Content: "old"}, types.AssistantMessage{Role: "assistant", Content: []types.ContentBlock{&types.ToolCallContent{ID: "x", Name: "ls"}}}, types.ToolResultMessage{Role: "toolResult", ToolCallID: "x"}, types.UserMessage{Role: "user", Content: "next"}}
+	r, err := Compact(context.Background(), msgs, Options{PreserveRecent: 2, PreserveUserMessagesTokens: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Messages) != 4 {
+		t.Fatalf("tool call missing, got %d messages", len(r.Messages))
+	}
+	if WouldCompact(r.Messages, 2) {
+		t.Fatal("unchanged summary would be compacted again")
+	}
+}
