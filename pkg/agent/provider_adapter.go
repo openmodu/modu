@@ -19,10 +19,11 @@ func StreamDefault(ctx context.Context, model *types.Model, llmCtx *types.LLMCon
 
 func buildChatRequest(model *types.Model, llmCtx *types.LLMContext, opts *types.SimpleStreamOptions) *providers.ChatRequest {
 	req := &providers.ChatRequest{
-		Model:       model.ID,
-		Temperature: opts.Temperature,
-		MaxTokens:   opts.MaxTokens,
-		Reasoning:   opts.Reasoning,
+		Model:          model.ID,
+		Temperature:    opts.Temperature,
+		MaxTokens:      opts.MaxTokens,
+		Reasoning:      opts.Reasoning,
+		CacheRetention: opts.CacheRetention,
 	}
 	knownTools := knownToolNames(llmCtx.Tools)
 	for _, tool := range llmCtx.Tools {

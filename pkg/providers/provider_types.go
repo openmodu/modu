@@ -57,12 +57,13 @@ type FuncDef struct {
 
 // ChatRequest is the common request passed to provider protocol adapters.
 type ChatRequest struct {
-	Model       string              `json:"model"`
-	Messages    []Message           `json:"messages"`
-	Tools       []Tool              `json:"tools,omitempty"`
-	Temperature *float64            `json:"temperature,omitempty"`
-	MaxTokens   *int                `json:"max_tokens,omitempty"`
-	Reasoning   types.ThinkingLevel `json:"-"`
+	CacheRetention types.CacheRetention `json:"-"`
+	Model          string               `json:"model"`
+	Messages       []Message            `json:"messages"`
+	Tools          []Tool               `json:"tools,omitempty"`
+	Temperature    *float64             `json:"temperature,omitempty"`
+	MaxTokens      *int                 `json:"max_tokens,omitempty"`
+	Reasoning      types.ThinkingLevel  `json:"-"`
 }
 
 // Usage token 用量

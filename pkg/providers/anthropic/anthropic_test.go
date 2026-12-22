@@ -99,3 +99,23 @@ func TestBuildBodyConvertsMultimodalContentToAnthropicBlocks(t *testing.T) {
 		t.Fatalf("image block = %#v", got)
 	}
 }
+
+func TestCacheRetentionOptIn(t *testing.T) {
+	for _, ttl := range []string{"", "5m", "1h", "24h"} {
+		req := &providers.ChatRequest{Model: "m", CacheRetention: ttl}
+		data, err := (&anthropicProvider{}).buildBody(req, "m", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b map[string]any
+		json.Unmarshal(data, &b)
+		if ttl == "5m" || ttl == "1h" {
+			c, ok := b["cache_control"].(map[string]any)
+			if !ok || c["type"] != "ephemeral" || c["ttl"] != ttl {
+				t.Errorf("missing cache_control %s", ttl)
+			}
+		} else if b["cache_control"] != nil {
+			t.Fatal("unexpected cache_control")
+		}
+	}
+}

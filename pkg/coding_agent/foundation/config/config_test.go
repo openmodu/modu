@@ -327,3 +327,20 @@ func TestSaveGlobalConfigTomlOmitsDefaultsAndEmptySections(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheRetentionRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Default()
+	cfg.CacheRetention = "in_memory"
+	if err := Save(cfg, GlobalConfigPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	if err := Save(&Config{CacheRetention: "24h"}, ProjectSettingsPath(project)); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := Load(dir, project)
+	if err != nil || restored.CacheRetention != "in_memory" {
+		t.Fatalf("retention lost: %v", err)
+	}
+}

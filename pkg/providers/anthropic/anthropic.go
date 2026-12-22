@@ -280,6 +280,9 @@ func (p *anthropicProvider) buildBody(req *providers.ChatRequest, model string, 
 		"stream":     stream,
 	}
 
+	if req.CacheRetention == "5m" || req.CacheRetention == "1h" {
+		payload["cache_control"] = map[string]string{"type": "ephemeral", "ttl": req.CacheRetention}
+	}
 	// Extract system message if present.
 	for _, m := range req.Messages {
 		if m.Role == providers.RoleSystem {

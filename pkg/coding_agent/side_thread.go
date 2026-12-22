@@ -41,8 +41,9 @@ func (s *engine) BeginSideThread() error {
 		approveTool = s.approvalManager.Approve
 	}
 	temporaryAgent := agent.NewAgent(types.Config{
-		GetAPIKey:   s.getAPIKey,
-		ApproveTool: approveTool,
+		GetAPIKey:      s.getAPIKey,
+		CacheRetention: s.config.CacheRetention,
+		ApproveTool:    approveTool,
 		InitialState: &types.State{
 			SystemPrompt:  state.SystemPrompt,
 			Model:         state.Model,

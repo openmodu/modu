@@ -175,6 +175,7 @@ func (p *responsesProvider) buildBody(req *providers.ChatRequest, stream bool) (
 		payload["include"] = []string{"reasoning.encrypted_content"}
 	}
 
+	p.config.applyPromptCache(payload, req)
 	for key, value := range p.config.extraBody {
 		switch key {
 		case "model", "input", "instructions", "stream":

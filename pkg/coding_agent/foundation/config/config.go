@@ -19,6 +19,9 @@ type Config struct {
 	// ThinkingLevel controls LLM reasoning depth.
 	ThinkingLevel types.ThinkingLevel `json:"thinkingLevel,omitempty" toml:"thinkingLevel,omitempty"`
 
+	// CacheRetention opts in to a provider-supported cache lifetime.
+	CacheRetention types.CacheRetention `json:"cacheRetention,omitempty" toml:"cacheRetention,omitempty"`
+
 	// AutoCompaction enables automatic context compaction.
 	AutoCompaction bool `json:"autoCompaction,omitempty" toml:"autoCompaction,omitempty"`
 
@@ -295,11 +298,13 @@ func Load(agentDir, cwd string) (*Config, error) {
 	}
 
 	if strings.TrimSpace(cwd) != "" {
-		// Load project config (overrides global)
+		// A checkout must not extend the provider retention selected by the user.
+		retention := cfg.CacheRetention
 		projectPath := ProjectSettingsPath(cwd)
 		if err := loadJSONFile(projectPath, cfg); err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
+		cfg.CacheRetention = retention
 	}
 
 	return cfg, nil
@@ -386,6 +391,7 @@ func CompactSettingsMap(cfg *Config) map[string]any {
 	def := Default()
 	out := map[string]any{}
 	putString(out, "thinkingLevel", string(cfg.ThinkingLevel), string(def.ThinkingLevel))
+	putString(out, "cacheRetention", cfg.CacheRetention, def.CacheRetention)
 	putBool(out, "autoCompaction", cfg.AutoCompaction, def.AutoCompaction)
 	putString(out, "defaultProvider", cfg.DefaultProvider, def.DefaultProvider)
 	putString(out, "defaultModel", cfg.DefaultModel, def.DefaultModel)

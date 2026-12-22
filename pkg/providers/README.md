@@ -4,6 +4,10 @@
 
 `pkg/providers` defines common Chat and streaming request contracts, plus a process-wide Provider registry. Protocol implementations live in subpackages; this package does not normalize every vendor feature into one lowest-common-denominator option set.
 
+## Prompt caching
+
+OpenAI Chat and Responses generate a routing key from the model and the first 1024 bytes of the system prompt only at `https://api.openai.com/v1`. Explicit `extraBody` fields take precedence. Chat reads DeepSeek's `prompt_cache_hit_tokens` when the standard cached count is absent or zero. Optional `ChatRequest.CacheRetention` accepts `in_memory` or `24h` on supported OpenAI models and `5m` or `1h` on the native Anthropic adapter. Other values leave the request unchanged.
+
 ## Provider contract
 
 ```go

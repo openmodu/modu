@@ -4,6 +4,10 @@
 
 `pkg/providers` 定义统一的 Chat、流式请求契约和进程级 Provider 注册表。各协议的实现位于子包；本包不会把所有厂商特性压缩成一组最小公共选项。
 
+## 提示缓存
+
+仅当地址为 `https://api.openai.com/v1` 时，OpenAI Chat 和 Responses 根据模型和系统提示的前 1024 字节生成路由键。显式 `extraBody` 字段优先。Chat 在标准命中数缺失或为零时读取 DeepSeek 的 `prompt_cache_hit_tokens`。可选的 `ChatRequest.CacheRetention` 对支持的 OpenAI 模型接受 `in_memory` 或 `24h`，对原生 Anthropic 适配器接受 `5m` 或 `1h`，其余值不发送。
+
 ## Provider 契约
 
 ```go

@@ -5,6 +5,7 @@ package openai
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -50,6 +51,44 @@ func WithExtraBody(extra map[string]any) Option {
 	return func(c *Config) { c.extraBody = extra }
 }
 
+type chatUsage struct {
+	PromptTokens         int `json:"prompt_tokens"`
+	CompletionTokens     int `json:"completion_tokens"`
+	TotalTokens          int `json:"total_tokens"`
+	PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
+	PromptTokensDetails  struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+func (u chatUsage) cachedTokens() int {
+	// Some DeepSeek gateways supply only prompt_cache_hit_tokens.
+	if u.PromptTokensDetails.CachedTokens > 0 {
+		return u.PromptTokensDetails.CachedTokens
+	}
+	return u.PromptCacheHitTokens
+}
+
+// Never send OpenAI-only fields to compatible gateways unless explicitly
+// configured through extraBody. The key groups a shared instruction prefix
+// across sessions without exposing the prompt or user text.
+func (c Config) applyPromptCache(payload map[string]any, req *providers.ChatRequest) {
+	if strings.TrimRight(c.baseURL, "/") != "https://api.openai.com/v1" {
+		return
+	}
+	if req.CacheRetention == "in_memory" || req.CacheRetention == "24h" {
+		payload["prompt_cache_retention"] = req.CacheRetention
+	}
+	if len(req.Messages) == 0 || req.Messages[0].Role != providers.RoleSystem {
+		return
+	}
+	system, _ := req.Messages[0].Content.(string)
+	if system != "" {
+		prefix := system[:min(len(system), 1024)]
+		payload["prompt_cache_key"] = fmt.Sprintf("%x", sha256.Sum256([]byte(req.Model+"\x00"+prefix)))
+	}
+}
+
 type openAIProvider struct {
 	id     string
 	config Config
@@ -91,16 +130,9 @@ func (p *openAIProvider) Chat(ctx context.Context, req *providers.ChatRequest) (
 	}
 
 	var raw struct {
-		ID    string `json:"id"`
-		Model string `json:"model"`
-		Usage struct {
-			PromptTokens        int `json:"prompt_tokens"`
-			CompletionTokens    int `json:"completion_tokens"`
-			TotalTokens         int `json:"total_tokens"`
-			PromptTokensDetails struct {
-				CachedTokens int `json:"cached_tokens"`
-			} `json:"prompt_tokens_details"`
-		} `json:"usage"`
+		ID      string    `json:"id"`
+		Model   string    `json:"model"`
+		Usage   chatUsage `json:"usage"`
 		Choices []struct {
 			Message      providers.Message `json:"message"`
 			FinishReason string            `json:"finish_reason"`
@@ -116,7 +148,7 @@ func (p *openAIProvider) Chat(ctx context.Context, req *providers.ChatRequest) (
 			PromptTokens:     raw.Usage.PromptTokens,
 			CompletionTokens: raw.Usage.CompletionTokens,
 			TotalTokens:      raw.Usage.TotalTokens,
-			CacheReadTokens:  raw.Usage.PromptTokensDetails.CachedTokens,
+			CacheReadTokens:  raw.Usage.cachedTokens(),
 		},
 	}
 	if len(raw.Choices) > 0 {
@@ -227,16 +259,9 @@ func (p *openAIProvider) readSSE(body io.ReadCloser, stream *types.EventStreamIm
 
 	if err := providers.ScanSSEData(body, func(data string) bool {
 		var chunk struct {
-			ID    string `json:"id"`
-			Model string `json:"model"`
-			Usage *struct {
-				PromptTokens        int `json:"prompt_tokens"`
-				CompletionTokens    int `json:"completion_tokens"`
-				TotalTokens         int `json:"total_tokens"`
-				PromptTokensDetails struct {
-					CachedTokens int `json:"cached_tokens"`
-				} `json:"prompt_tokens_details"`
-			} `json:"usage"`
+			ID      string     `json:"id"`
+			Model   string     `json:"model"`
+			Usage   *chatUsage `json:"usage"`
 			Choices []struct {
 				FinishReason string `json:"finish_reason"`
 				Delta        struct {
@@ -284,7 +309,7 @@ func (p *openAIProvider) readSSE(body io.ReadCloser, stream *types.EventStreamIm
 			// fresh (billed-as-new) input and report the reuse under
 			// CacheRead. Without this the same context is counted as new
 			// input on every step and continuation turn.
-			cached := chunk.Usage.PromptTokensDetails.CachedTokens
+			cached := chunk.Usage.cachedTokens()
 			input := max(chunk.Usage.PromptTokens-cached, 0)
 			partial.Usage = types.AgentUsage{
 				Input:       input,
@@ -506,6 +531,7 @@ func (p *openAIProvider) buildBody(req *providers.ChatRequest, stream bool) ([]b
 	if req.MaxTokens != nil {
 		payload["max_tokens"] = *req.MaxTokens
 	}
+	p.config.applyPromptCache(payload, req)
 	// Merge provider-specific extra body fields (e.g. DeepSeek's thinking
 	// toggle). Structural keys are protected so a stray config value can't
 	// corrupt the request shape.

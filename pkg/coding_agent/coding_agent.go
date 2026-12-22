@@ -362,8 +362,9 @@ func NewCodingSession(opts CodingSessionOptions) (*CodingSession, error) {
 
 	// Create the underlying agent
 	ag := agent.NewAgent(types.Config{
-		GetAPIKey:   getAPIKey,
-		ApproveTool: approvalMgr.Approve,
+		GetAPIKey:      getAPIKey,
+		CacheRetention: cfg.CacheRetention,
+		ApproveTool:    approvalMgr.Approve,
 		InitialState: &types.State{
 			SystemPrompt:  systemPrompt,
 			Model:         opts.Model,
