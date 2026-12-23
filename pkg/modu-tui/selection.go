@@ -25,12 +25,21 @@ var writeLocalClipboard = clipboard.WriteAll
 const maxOSC52ClipboardBytes = 64 * 1024
 
 type clipboardCopyResultMsg struct {
-	chars       int
-	how         string
-	copied      bool
-	needsOSC52  bool
-	text        string
-	osc52String string
+	chars  int
+	copied bool
+	text   string // only populated when OSC52 is needed
+}
+
+func (msg clipboardCopyResultMsg) terminalCmd() tea.Cmd {
+	if msg.text == "" {
+		return nil
+	}
+	raw := tea.Raw(clipboardSequence(msg.text))
+	// A multiplexer can accept unwrapped OSC52 even when passthrough is off.
+	if inMultiplexer() {
+		return tea.Batch(tea.SetClipboard(msg.text), raw)
+	}
+	return raw
 }
 
 func (m *Model) selectionLines() []string {
@@ -181,53 +190,30 @@ func copyText(text string) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		localOK := writeLocalClipboard(text) == nil
-		tooLarge := len(text) > maxOSC52ClipboardBytes
-		needsOSC52 := !tooLarge && (isRemoteSession() || !localOK)
-		how := "clipboard"
-		switch {
-		case tooLarge && localOK:
-			how = "local only, selection too large for terminal clipboard"
-		case tooLarge:
-			how = "not copied, selection too large and no local clipboard"
-		case needsOSC52 && localOK:
-			how = "local+OSC52"
-		case needsOSC52:
-			how = "OSC52"
-		}
-		result := clipboardCopyResultMsg{
-			chars:      len([]rune(text)),
-			how:        how,
-			copied:     localOK || needsOSC52,
-			needsOSC52: needsOSC52,
-			text:       text,
-		}
-		if needsOSC52 {
-			result.osc52String = clipboardSequence(text)
+		// SSH's local clipboard belongs to the server, not the user.
+		localOK := !overSSH() && writeLocalClipboard(text) == nil
+		result := clipboardCopyResultMsg{chars: len([]rune(text)), copied: localOK}
+		if len(text) <= maxOSC52ClipboardBytes && (!localOK || inMultiplexer()) {
+			result.text = text
 		}
 		return result
 	}
 }
 
-func isRemoteSession() bool {
-	if os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" {
-		return true
-	}
-	// Inside tmux/screen, SSH_TTY/SSH_CONNECTION reflect whoever started the
-	// multiplexer session, not whoever is currently attached — reattaching
-	// over SSH to a session created locally leaves them empty. Since we can't
-	// tell whether the real display is local or remote, assume remote and
-	// always try OSC52 rather than silently writing to the clipboard of
-	// whatever machine the multiplexer's original session ran on.
-	return os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(os.Getenv("TERM"), "screen")
+func overSSH() bool {
+	return os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != ""
+}
+
+func inMultiplexer() bool {
+	return os.Getenv("TMUX") != "" || os.Getenv("STY") != "" || strings.HasPrefix(os.Getenv("TERM"), "screen") || strings.HasPrefix(os.Getenv("TERM"), "tmux")
 }
 
 func clipboardSequence(text string) string {
 	seq := osc52.New(text)
 	switch {
-	case os.Getenv("TMUX") != "":
+	case os.Getenv("TMUX") != "" || strings.HasPrefix(os.Getenv("TERM"), "tmux"):
 		seq = seq.Tmux()
-	case strings.HasPrefix(os.Getenv("TERM"), "screen"):
+	case os.Getenv("STY") != "" || strings.HasPrefix(os.Getenv("TERM"), "screen"):
 		// TERM=screen-* is ambiguous: it's GNU screen's TERM, but also tmux's
 		// default TERM — and over SSH the multiplexer usually sits on the
 		// local side, where TERM is forwarded but TMUX is not, so we can't

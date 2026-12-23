@@ -348,6 +348,7 @@ func TestPOC2CopyingToolBlockExcludesLeftDecoration(t *testing.T) {
 }
 
 func TestPOC2CopyingCompleteMarkdownTableUsesMarkdownSource(t *testing.T) {
+	clearSSHEnv(t)
 	const source = "| Name | Count |\n| --- | ---: |\n| apple | 12 |\n| banana | 3 |"
 	m := NewModel(Options{
 		Width:          60,
@@ -443,9 +444,10 @@ func TestPOC2CopySelectionUsesOSC52OverSSH(t *testing.T) {
 	// DCS-wrapped, regardless of the ambient TERM/TMUX (e.g. running over SSH
 	// inside screen).
 	t.Setenv("TMUX", "")
+	t.Setenv("STY", "")
 	t.Setenv("TERM", "xterm-256color")
 	oldWrite := writeLocalClipboard
-	writeLocalClipboard = func(string) error { return nil }
+	writeLocalClipboard = func(string) error { t.Error("wrote to SSH host clipboard"); return nil }
 	t.Cleanup(func() { writeLocalClipboard = oldWrite })
 
 	m := NewModel(Options{
@@ -460,26 +462,29 @@ func TestPOC2CopySelectionUsesOSC52OverSSH(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("copySelection should return an OSC52 command over SSH")
 	}
-	tm, finalCmd := m.Update(cmd())
+	result := cmd().(clipboardCopyResultMsg)
+	finalCmd := result.terminalCmd()
+	tm, _ := m.Update(result)
 	m = tm.(Model)
 	raw, hasSetClipboard := copyCommandMessages(finalCmd)
 	if !strings.Contains(raw, "\x1b]52;c;") || !strings.HasSuffix(raw, "\x07") {
 		t.Fatalf("raw clipboard sequence should be OSC52, got %q", raw)
 	}
-	if !hasSetClipboard {
-		t.Fatal("copySelection should also send Bubble Tea SetClipboard for SSH compatibility")
+	if hasSetClipboard {
+		t.Fatal("duplicate OSC52 request")
 	}
-	if !strings.Contains(m.status, "local+OSC52") {
-		t.Fatalf("copy status should report OSC52 path, got %q", m.status)
+	if strings.Contains(m.copyHint, "copied") || !strings.Contains(m.copyHint, "OSC52") {
+		t.Fatalf("copy status should report OSC52 path, got %q", m.copyHint)
 	}
-	if !strings.Contains(m.status, "Shift+drag") {
-		t.Fatalf("OSC52 copy status should hint at terminal-native Shift+drag fallback, got %q", m.status)
+	if !strings.Contains(m.copyHint, "Ctrl+G") {
+		t.Fatalf("OSC52 copy status should hint at terminal-native Ctrl+G fallback, got %q", m.copyHint)
 	}
 }
 
 func TestPOC2CopySelectionSkipsOSC52WhenSelectionTooLarge(t *testing.T) {
 	t.Setenv("SSH_TTY", "/dev/pts/1")
 	t.Setenv("TMUX", "")
+	t.Setenv("STY", "")
 	t.Setenv("TERM", "xterm-256color")
 	oldWrite := writeLocalClipboard
 	writeLocalClipboard = func(string) error { return nil }
@@ -503,18 +508,20 @@ func TestPOC2CopySelectionSkipsOSC52WhenSelectionTooLarge(t *testing.T) {
 
 	cmd := m.copySelection()
 	if cmd == nil {
-		t.Fatal("copySelection should still return a command so the local clipboard write happens")
+		t.Fatal("copySelection should still return a command to explain the size limit")
 	}
-	tm, finalCmd := m.Update(cmd())
+	result := cmd().(clipboardCopyResultMsg)
+	finalCmd := result.terminalCmd()
+	tm, _ := m.Update(result)
 	m = tm.(Model)
 	if finalCmd != nil {
 		t.Fatal("an oversized selection has nothing left to send once OSC52 is skipped, so Update should return a nil command")
 	}
-	if strings.Contains(m.status, "OSC52") {
-		t.Fatalf("oversized selection should not report an OSC52 path, got %q", m.status)
+	if strings.Contains(m.copyHint, "OSC52") {
+		t.Fatalf("oversized selection should not report an OSC52 path, got %q", m.copyHint)
 	}
-	if !strings.Contains(m.status, "too large") {
-		t.Fatalf("status should explain the selection was too large for terminal clipboard, got %q", m.status)
+	if !strings.Contains(m.copyHint, "too large") {
+		t.Fatalf("status should explain the selection was too large for terminal clipboard, got %q", m.copyHint)
 	}
 }
 
@@ -548,7 +555,7 @@ func TestPOC2ClipboardSequenceScreenTermEmitsBothWrappings(t *testing.T) {
 func TestPOC2CopySelectionUsesOSC52InsideTmuxWithoutSSHEnv(t *testing.T) {
 	// Reattaching to a tmux session over SSH after it was created locally
 	// leaves SSH_TTY/SSH_CONNECTION/SSH_CLIENT unset inside the pane, even
-	// though the attached client may now be remote. isRemoteSession must
+	// though the attached client may now be remote. inMultiplexer must
 	// treat "inside tmux" itself as reason enough to try OSC52, or a
 	// successful local clipboard write on the tmux host would be mistaken
 	// for a successful copy to the actual (possibly remote) client.
@@ -572,7 +579,9 @@ func TestPOC2CopySelectionUsesOSC52InsideTmuxWithoutSSHEnv(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("copySelection should still try OSC52 inside tmux even without SSH env vars")
 	}
-	tm, finalCmd := m.Update(cmd())
+	result := cmd().(clipboardCopyResultMsg)
+	finalCmd := result.terminalCmd()
+	tm, _ := m.Update(result)
 	m = tm.(Model)
 	raw, _ := copyCommandMessages(finalCmd)
 	if !strings.Contains(raw, "\x1bPtmux;") || !strings.Contains(raw, "52;c;") {
@@ -605,13 +614,15 @@ func TestPOC2CopySelectionUsesLocalClipboardWithoutOSC52WhenLocalSucceeds(t *tes
 	if cmd == nil {
 		t.Fatal("local clipboard copy should execute outside Update")
 	}
-	tm, finalCmd := m.Update(cmd())
+	result := cmd().(clipboardCopyResultMsg)
+	finalCmd := result.terminalCmd()
+	tm, _ := m.Update(result)
 	m = tm.(Model)
 	if finalCmd != nil {
 		t.Fatalf("local successful clipboard copy should not emit OSC52 command, got %#v", finalCmd())
 	}
-	if !strings.Contains(m.status, "(clipboard)") {
-		t.Fatalf("copy status should report local clipboard path, got %q", m.status)
+	if !strings.Contains(m.copyHint, "(clipboard)") {
+		t.Fatalf("copy status should report local clipboard path, got %q", m.copyHint)
 	}
 }
 

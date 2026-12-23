@@ -19,6 +19,7 @@ type streamTickMsg struct{}
 type spinnerTickMsg struct{}
 type streamRenderTickMsg struct{}
 type autoScrollTickMsg struct{}
+type copyHintExpired struct{}
 type statusExpireMsg struct {
 	status string
 }
@@ -112,6 +113,9 @@ type Model struct {
 	chromeModel
 
 	disableMouse     bool
+	nativeSelection  bool
+	copyHint         string
+	copyUntil        time.Time
 	disableAltScreen bool
 	services         Services
 	intentHandler    func(Intent)
@@ -417,6 +421,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuild()
 
 	case tea.KeyPressMsg:
+		if !m.disableMouse && (msg.String() == "ctrl+g" || m.nativeSelection && isEscKey(msg)) {
+			m.nativeSelection = !m.nativeSelection
+			m.copyHint = ""
+			m.clearSelection()
+			m.autoScroll = 0
+			return m, nil
+		}
 		if m.search != nil {
 			return m, m.searchKey(msg)
 		}
@@ -722,19 +733,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refreshSpelling()
 
 	case clipboardCopyResultMsg:
-		if msg.copied {
-			m.status = fmt.Sprintf("✓ copied %d chars (%s)", msg.chars, msg.how)
-		} else {
-			m.status = fmt.Sprintf("✗ %s (%d chars)", msg.how, msg.chars)
+		switch {
+		case msg.text != "":
+			m.copyHint = fmt.Sprintf("OSC52 sent · %d chars · Ctrl+G native copy", msg.chars)
+		case msg.copied:
+			m.copyHint = fmt.Sprintf("✓ copied %d chars (clipboard)", msg.chars)
+		default:
+			m.copyHint = "Selection too large · Ctrl+G native copy"
 		}
-		if msg.needsOSC52 {
-			// OSC52 has no acknowledgement. Keep the terminal-native selection
-			// fallback visible when a multiplexer or terminal drops it.
-			m.status += " · no clipboard? Shift+drag to copy via terminal"
-			return m, tea.Batch(tea.SetClipboard(msg.text), tea.Raw(msg.osc52String))
+		const ttl = 3 * time.Second
+		m.copyUntil = time.Now().Add(ttl)
+		return m, tea.Batch(msg.terminalCmd(), tea.Tick(ttl, func(time.Time) tea.Msg { return copyHintExpired{} }))
+	case copyHintExpired:
+		if !time.Now().Before(m.copyUntil) {
+			m.copyHint = ""
 		}
-		return m, nil
-
 	case tea.MouseWheelMsg:
 		if m.approval != nil && m.approval.expanded {
 			if msg.Button == tea.MouseWheelUp {
@@ -1323,7 +1336,7 @@ func normalizeEntry(entry Entry) Entry {
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = !m.disableAltScreen
-	if m.disableMouse {
+	if m.disableMouse || m.nativeSelection {
 		v.MouseMode = tea.MouseModeNone
 	} else {
 		v.MouseMode = tea.MouseModeCellMotion
@@ -1978,6 +1991,11 @@ func (m *Model) render() string {
 		if ansi.StringWidth(inner)+5+ansi.StringWidth(hint) <= m.width {
 			status = m.statusLine(inner + "  ·  " + hint)
 		}
+	}
+	if m.nativeSelection {
+		footer = fitLine(dimStyle.Render("Ctrl+G/Esc exit · drag & copy in terminal"), m.width)
+	} else if m.copyHint != "" {
+		status = fitLine(dimStyle.Render(m.copyHint), m.width)
 	}
 	parts := []string{view}
 	if panel := m.approvalPanelLines(); len(panel) > 0 {

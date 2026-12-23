@@ -109,7 +109,15 @@ func TestSlashEchoMatchesCommand(t *testing.T) {
 	}
 }
 
+func clearSSHEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"SSH_TTY", "SSH_CLIENT", "SSH_CONNECTION"} {
+		t.Setenv(name, "")
+	}
+}
+
 func TestSearchAndCodeCopy(t *testing.T) {
+	clearSSHEnv(t)
 	m := NewModel(Options{Width: 70, Height: 12, InputHistory: []string{"alpha", "Beta 1", "beta 2"}, InitialEntries: []Entry{
 		testTextEntry(RoleAssistant, "hello world"),
 		testTextEntry(RoleAssistant, strings.Repeat("middle\n", 16)),
@@ -180,5 +188,18 @@ func TestApprovalDetailsResizeAndDeny(t *testing.T) {
 		}
 	default:
 		t.Fatal("no response")
+	}
+}
+
+func TestNativeSelectionToggle(t *testing.T) {
+	m := NewModel(Options{Width: 66, Height: 15})
+	m.input.Insert("draft")
+	m = pressTUI(m, 'g', tea.ModCtrl)
+	if m.View().MouseMode != tea.MouseModeNone || !strings.Contains(ansi.Strip(m.View().Content), "Ctrl+G") {
+		t.Fatal("terminal selection not enabled")
+	}
+	m = pressTUI(m, tea.KeyEscape, 0)
+	if m.View().MouseMode != tea.MouseModeCellMotion || m.input.Value != "draft" {
+		t.Fatal("did not restore mouse and draft")
 	}
 }

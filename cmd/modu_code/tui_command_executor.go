@@ -231,6 +231,7 @@ func (e *moduTUICommandExecutor) handleHelp(_ context.Context, _ codetui.Command
 		"ctrl+r — search input history",
 		"ctrl+f — search conversation",
 		"ctrl+y — copy latest assistant code block",
+		"ctrl+g — toggle terminal-native drag selection (Esc restores mouse)",
 		"ctrl+l — force screen repaint (keeps conversation history)",
 		"ctrl+o — toggle expanded tool output",
 		"ctrl+c — interrupt task / clear draft / exit when empty",

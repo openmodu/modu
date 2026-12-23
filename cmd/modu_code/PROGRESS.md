@@ -5,6 +5,11 @@ enough to implement, verify, and commit independently.
 
 ## Done
 
+- Reproduced duplicate OSC52 writes in captured SSH-mode terminal output.
+  Direct SSH now emits one request, skips the server clipboard, and shows a
+  temporary dispatch notice. Ctrl+G releases application mouse tracking for
+  terminal selection and Esc restores it without interrupting a task.
+
 - Fixed composer and selection regressions reproduced with model events.
   Ctrl+C no longer exits from a running composer or an image-only draft.
   History restores attachments, multiline arrows move within the draft, and

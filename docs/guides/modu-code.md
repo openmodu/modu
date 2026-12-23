@@ -324,7 +324,12 @@ MODU_TUI_MOUSE=off modu_code
 
 `MODU_TUI_MOUSE=auto` 或不设置时始终开启；`on` 和 `off` 分别强制开启或关闭，不受本地、手机 SSH 或电脑 SSH 影响。
 
-鼠标关闭时，拖选和复制由终端处理。鼠标开启后，应用内拖选通过 OSC52 写入本机剪贴板，在 tmux/screen 中使用 passthrough。OSC52 没有写入回执；若终端或 multiplexer 拦截了复制，可按住 Shift 拖选绕过 mouse reporting（macOS Terminal.app 用 Fn、iTerm2 用 Option），再使用终端自己的复制快捷键。
+鼠标关闭时，拖选和复制由终端处理。运行中按 `Ctrl+G` 临时开启终端原生选择，拖选后按终端的复制快捷键。按 `Esc` 或再次按 `Ctrl+G` 恢复应用内鼠标和滚轮。草稿与当前任务不受影响。
+
+SSH 下直接拖选或按 `Ctrl+Y` 复制代码时，程序向终端发送 OSC52。提示 `OSC52 sent` 只表示已发送请求，3 秒后消失。直连只发送一次。tmux/screen 保留直发和透传两种路径。超过 64 KiB 的内容请用原生选择。
+
+- Rex Keel 支持暂存 OSC52 的版本中，拖选后按 `⌘C` 或 `Ctrl+Shift+C` 确认复制。按住 Shift 拖选可直接使用 Rex 自己的选区。
+- Alacritty 的 `terminal.osc52` 使用 `OnlyCopy` 时，拖选后可直接粘贴。若 SSH 跳板机拦截请求，使用 `Ctrl+G` 切换到原生选择。
 
 SSH 兼容模式下，输入框为空且没有输入历史可选时，Up/Down 滚动对话内容，适配移动端把滑动手势转成方向键的行为；有输入历史时 Up/Down 优先切换历史输入。
 
